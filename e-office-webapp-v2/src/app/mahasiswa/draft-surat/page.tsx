@@ -41,6 +41,7 @@ export default function DraftSuratPage() {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     const loadDrafts = async () => {
@@ -109,16 +110,21 @@ export default function DraftSuratPage() {
                   <p className="text-xs text-slate-500">Draft surat</p>
                   <h1 className="text-2xl font-bold text-slate-900">Draft Surat Keterangan Mahasiswa</h1>
                 </div>
-                <Button className="bg-[#0A77C8] hover:bg-[#085ea0]">Ajukan Surat</Button>
+                <Button className="bg-[#0A77C8] hover:bg-[#085ea0]" onClick={() => router.push("/mahasiswa/identitas-pemohon")}>Ajukan Surat</Button>
               </div>
 
               <Card className="border border-slate-200 bg-white p-4 shadow-sm">
-                <Input placeholder="Cari surat..." className="mb-4" />
+                <Input
+                  placeholder="Cari surat..."
+                  className="mb-4"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
                 <p className="mb-6 text-sm text-slate-600">
                   Menampilkan daftar semua surat draft keterangan mahasiswa yang belum diajukan
                 </p>
 
-                <div className="grid grid-cols-[minmax(220px,2fr)_minmax(220px,2fr)_160px_120px] items-center gap-6 border-b border-slate-200 pb-3 text-xs font-semibold text-slate-600">
+                <div className="grid grid-cols-[1fr_1fr_140px_auto] items-center gap-4 border-b border-slate-200 pb-3 text-xs font-semibold text-slate-600">
                   <span>Keperluan Surat</span>
                   <span>Perihal</span>
                   <span className="whitespace-nowrap">Terakhir Diedit</span>
@@ -131,10 +137,14 @@ export default function DraftSuratPage() {
                   ) : drafts.length === 0 ? (
                     <div className="py-6 text-sm text-slate-500">Belum ada draft.</div>
                   ) : (
-                    drafts.map((draft) => (
+                    drafts.filter((d) =>
+                      !search ||
+                      (d.data?.keperluan ?? "").toLowerCase().includes(search.toLowerCase()) ||
+                      (d.title ?? "").toLowerCase().includes(search.toLowerCase())
+                    ).map((draft) => (
                       <div
                         key={draft.id}
-                        className="grid grid-cols-[minmax(220px,2fr)_minmax(220px,2fr)_160px_120px] items-center gap-6 py-3 text-sm text-slate-800"
+                        className="grid grid-cols-[1fr_1fr_140px_auto] items-center gap-4 py-3 text-sm text-slate-800"
                       >
                         <span className="truncate font-semibold">{draft.data?.keperluan ?? "-"}</span>
                         <span className="truncate">{draft.title ?? "Surat Keterangan Mahasiswa"}</span>
@@ -190,15 +200,7 @@ export default function DraftSuratPage() {
                 </div>
 
                 <div className="mt-4 text-xs text-slate-600">
-                  Showing {drafts.length} of {drafts.length}
-                </div>
-
-                <div className="mt-2 flex items-center justify-end gap-2 text-xs text-slate-700">
-                  <Button variant="outline" className="h-7 px-2 text-xs">{"<"}</Button>
-                  <Button variant="outline" className="h-7 px-2 text-xs bg-slate-100 text-slate-900">1</Button>
-                  <Button variant="outline" className="h-7 px-2 text-xs">2</Button>
-                  <Button variant="outline" className="h-7 px-2 text-xs">3</Button>
-                  <Button variant="outline" className="h-7 px-2 text-xs">{">"}</Button>
+                  Showing {drafts.filter((d) => !search || (d.data?.keperluan ?? "").toLowerCase().includes(search.toLowerCase()) || (d.title ?? "").toLowerCase().includes(search.toLowerCase())).length} of {drafts.length}
                 </div>
               </Card>
             </div>
@@ -207,7 +209,7 @@ export default function DraftSuratPage() {
           <footer className="absolute bottom-4 left-6 text-xs text-slate-500">
             <div className="flex items-center gap-3">
               <span>© 2025 UPTI FSM UNDIP. All Rights Reserved.</span>
-              <a className="font-semibold text-[#0A77C8]" href="#">
+              <a className="font-semibold text-[#0A77C8]" href="mailto:support@fsm.undip.ac.id">
                 Support
               </a>
             </div>

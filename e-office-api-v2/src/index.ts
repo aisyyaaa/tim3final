@@ -1,5 +1,5 @@
 import { config } from "./config.ts";
-import { Prisma } from "@backend/db/index.ts";
+import { Prisma } from "@backend/db/index";
 import { app } from "./server.ts";
 
 const signals = ["SIGINT", "SIGTERM"];

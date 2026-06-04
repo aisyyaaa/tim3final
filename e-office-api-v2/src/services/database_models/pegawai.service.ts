@@ -1,10 +1,10 @@
 // pegawai.service.ts
 
-import { Prisma, type Pegawai } from "@backend/db/index.ts";
+import { Prisma, type Pegawai } from "@backend/db/index";
 import type {
 	PegawaiDelegate,
 	PegawaiInclude,
-} from "@backend/generated/prisma/models.ts";
+} from "@backend/generated/prisma/models";
 import { CRUD } from "./__basicCRUD.ts";
 
 export abstract class PegawaiService extends CRUD<

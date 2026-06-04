@@ -1,10 +1,10 @@
 // permission.service.ts
 
-import { Prisma, type Permission } from "@backend/db/index.ts";
+import { Prisma, type Permission } from "@backend/db/index";
 import type {
 	PermissionDelegate,
 	PermissionInclude,
-} from "@backend/generated/prisma/models.ts";
+} from "@backend/generated/prisma/models";
 import { CRUD } from "./__basicCRUD.ts";
 
 export abstract class PermissionService extends CRUD<

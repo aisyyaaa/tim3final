@@ -1,19 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { Inbox, LayoutDashboard, LogOut, User, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import {
-  Home,
-  Mail,
-  User,
-  ChevronDown,
-  ChevronRight,
-  FolderInput,
-  Layers,
-  LogOut,
-} from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 import { useUiPreferences } from "@/components/common/useUiPreferences";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
@@ -21,25 +11,27 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 type ProfileData = {
   name?: string;
   email?: string;
+  pegawai?: { nip?: string };
+  mahasiswa?: { nim?: string };
+  userRole?: { role?: { name?: string } }[];
 };
 
+function formatRole(role?: string) {
+  if (!role) return "-";
+  return role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export function ManajerSidebar() {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const [openSuratMasuk, setOpenSuratMasuk] = useState(true);
   const router = useRouter();
+  const pathname = usePathname();
   const { t } = useUiPreferences();
   const [profile, setProfile] = useState<ProfileData | null>(null);
-
-  const isActive = (path: string) => pathname === path;
-  const isAllSurat = searchParams.get("scope") === "all";
+  const [showProfile, setShowProfile] = useState(false);
 
   useEffect(() => {
     const loadProfile = async () => {
       try {
-        const response = await fetch(`${API_BASE}/profile`, {
-          credentials: "include",
-        });
+        const response = await fetch(`${API_BASE}/profile`, { credentials: "include" });
         if (!response.ok) return;
         const data = (await response.json()) as ProfileData;
         setProfile(data);
@@ -53,122 +45,95 @@ export function ManajerSidebar() {
   const initials = useMemo(() => {
     const name = profile?.name ?? "Manajer TU";
     const parts = name.trim().split(" ");
-    return parts
-      .slice(0, 2)
-      .map((part) => part.charAt(0).toUpperCase())
-      .join("") || "TU";
+    return parts.slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join("") || "TU";
   }, [profile?.name]);
 
   return (
-    <aside
-      className="
-        fixed
-        left-0
-        top-16
-        h-[calc(100vh-4rem)]
-        w-64
-        bg-white
-        border-r
-        shadow-sm
-        z-40
-        flex
-        flex-col
-      "
-    >
-      <nav className="flex-1 p-4 space-y-1 text-sm text-gray-700">
-        {/* Dashboard */}
-        <Link
-          href="/manajerTU/dashboard"
-          className={`flex items-center gap-3 px-3 py-3 rounded-lg transition ${
-            isActive("/manajerTU/dashboard")
-              ? "bg-blue-100 text-blue-600 font-semibold"
-              : "hover:bg-blue-50 hover:text-blue-600"
-          }`}
-        >
-          <Home className="w-5 h-5" />
-          {t("dashboard")}
-        </Link>
-
-        {/* Surat Masuk (Dropdown) */}
-        <button
-          onClick={() => setOpenSuratMasuk(!openSuratMasuk)}
-          className="w-full flex items-center justify-between px-3 py-3 rounded-lg hover:bg-blue-50 hover:text-blue-600 transition"
-        >
-          <div className="flex items-center gap-3">
-            <Mail className="w-5 h-5" />
+    <>
+      <aside className="sticky top-16 flex h-[calc(100vh-64px)] w-64 flex-col border-r border-slate-200 bg-white">
+        <nav className="flex-1 space-y-1 px-4 py-4 text-sm text-gray-700">
+          <Link
+            href="/manajerTU/dashboard"
+            className={`flex items-center gap-3 rounded-lg px-3 py-2 ${pathname === "/manajerTU/dashboard" ? "bg-blue-100 text-blue-600 font-medium" : "text-gray-600 hover:bg-gray-100"}`}
+          >
+            <LayoutDashboard className="h-5 w-5" />
+            {t("dasbor")}
+          </Link>
+          <Link
+            href="/manajerTU/penerima"
+            className={`flex items-center gap-3 rounded-lg px-3 py-2 ${pathname.startsWith("/manajerTU/penerima") || pathname.startsWith("/manajerTU/identitas-pemohon") ? "bg-blue-100 text-blue-600 font-medium" : "text-gray-600 hover:bg-gray-100"}`}
+          >
+            <Inbox className="h-5 w-5" />
             {t("suratMasuk")}
-          </div>
-          {openSuratMasuk ? (
-            <ChevronDown className="w-4 h-4" />
-          ) : (
-            <ChevronRight className="w-4 h-4" />
-          )}
-        </button>
+          </Link>
+        </nav>
 
-        {openSuratMasuk && (
-          <div className="ml-8 space-y-1">
-            <Link
-              href="/manajerTU/penerima"
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition ${
-                isActive("/manajerTU/penerima") && !isAllSurat
-                  ? "bg-blue-100 text-blue-600 font-medium"
-                  : "text-gray-600 hover:bg-gray-100"
-              }`}
-            >
-              <FolderInput className="w-4 h-4" />
-              {t("penerimaTitle")}
-            </Link>
-            <Link
-              href="/manajerTU/penerima?scope=all"
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition ${
-                isActive("/manajerTU/penerima") && isAllSurat
-                  ? "bg-blue-100 text-blue-600 font-medium"
-                  : "text-gray-600 hover:bg-gray-100"
-              }`}
-            >
-              <Layers className="w-4 h-4" />
-              {t("semuaSurat")}
-            </Link>
-          </div>
-        )}
+        <div className="border-t border-slate-200 px-4 py-4">
+          <button
+            type="button"
+            className="flex w-full items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50 text-left"
+            onClick={() => setShowProfile(true)}
+          >
+            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-xs font-medium shrink-0">
+              {initials}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-gray-700 truncate">{profile?.name ?? "Manajer TU"}</p>
+              <p className="text-xs text-gray-500 truncate">{profile?.email ?? "manajer.tu@ak007.test"}</p>
+            </div>
+            <User className="h-4 w-4 text-slate-400 shrink-0" />
+          </button>
+          <button
+            type="button"
+            className="mt-1 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
+            onClick={() => {
+              const confirmed = window.confirm(t("logoutConfirm"));
+              if (confirmed) router.push("/");
+            }}
+          >
+            <LogOut className="h-4 w-4" />
+            {t("logout")}
+          </button>
+        </div>
+      </aside>
 
-        <Link
-          href="/manajerTU/profil-saya"
-          className={`flex items-center gap-3 px-3 py-3 rounded-lg transition ${
-            isActive("/manajerTU/profil-saya")
-              ? "bg-blue-100 text-blue-600 font-semibold"
-              : "hover:bg-blue-50 hover:text-blue-600"
-          }`}
-        >
-          <User className="w-5 h-5" />
-          {t("profileTitle")}
-        </Link>
-      </nav>
-
-      <div className="border-t px-4 py-4">
-        <div className="flex items-center gap-3 px-2 py-2">
-          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-xs font-medium">
-            {initials}
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-gray-700 truncate">{profile?.name ?? "Manajer TU"}</p>
-            <p className="text-xs text-gray-500 truncate">{profile?.email ?? "manajer.tu@ak007.test"}</p>
+      {showProfile && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={() => setShowProfile(false)}>
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-semibold text-slate-900">{t("profileTitle")}</h2>
+              <button type="button" onClick={() => setShowProfile(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="flex flex-col items-center gap-4">
+              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-2xl font-semibold">
+                {initials}
+              </div>
+              <div className="w-full space-y-3 text-sm">
+                <ProfileRow label={t("name")} value={profile?.name ?? "-"} />
+                <ProfileRow label={t("email")} value={profile?.email ?? "-"} />
+                <ProfileRow label={t("employeeId")} value={profile?.pegawai?.nip ?? profile?.mahasiswa?.nim ?? "-"} />
+                <div className="flex items-center gap-3">
+                  <span className="w-24 text-slate-500">{t("role")}</span>
+                  <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
+                    {formatRole(profile?.userRole?.[0]?.role?.name) || "Manajer TU"}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-        <button
-          type="button"
-          className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
-          onClick={() => {
-            const confirmed = window.confirm(t("logoutConfirm"));
-            if (confirmed) {
-              router.push("/");
-            }
-          }}
-        >
-          <LogOut className="h-4 w-4" />
-          {t("logout")}
-        </button>
-      </div>
-    </aside>
+      )}
+    </>
+  );
+}
+
+function ProfileRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="w-24 text-slate-500">{label}</span>
+      <span className="text-slate-800">{value}</span>
+    </div>
   );
 }

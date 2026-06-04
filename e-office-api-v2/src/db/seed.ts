@@ -1,7 +1,7 @@
-import { Prisma } from "@backend/db/index.ts";
+import { Prisma } from "@backend/db/index";
 import { randomBytes, scryptSync } from "crypto";
 
-import { auth } from "@backend/lib/auth.ts";
+import { auth } from "@backend/lib/auth";
 
 async function main() {
 	console.log("Starting database seed...");
@@ -430,8 +430,10 @@ async function main() {
 	console.log("Created letter template");
 
 	// Create Users
-	const adminUser = await Prisma.user.create({
-		data: {
+	const adminUser = await Prisma.user.upsert({
+		where: { email: "admin@university.ac.id" },
+		update: {},
+		create: {
 			name: "Admin Sistem",
 			email: "admin@university.ac.id",
 			emailVerified: true,
@@ -448,7 +450,22 @@ async function main() {
 		name: string;
 	}) => {
 		const existing = await Prisma.user.findUnique({ where: { email } });
-		if (existing) return existing;
+		if (existing) {
+			// Always ensure password is up-to-date with DEFAULT_PASSWORD
+			const hash = await hashPassword(password);
+			await Prisma.account.upsert({
+				where: { providerId_accountId: { providerId: "credential", accountId: email } },
+				update: { password: hash },
+				create: {
+					id: randomUUID(),
+					accountId: email,
+					providerId: "credential",
+					userId: existing.id,
+					password: hash,
+				},
+			});
+			return existing;
+		}
 		const response = await auth.api.signUpEmail({
 			body: {
 				email,

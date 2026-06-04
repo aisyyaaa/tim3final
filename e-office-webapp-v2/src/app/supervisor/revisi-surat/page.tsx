@@ -110,6 +110,7 @@ export default function SupervisorRevisionPage() {
   const [zoom, setZoom] = useState(1);
   const [letter, setLetter] = useState<LetterApi | null>(null);
   const [values, setValues] = useState<LetterValues>({});
+  const [originalValues, setOriginalValues] = useState<LetterValues>({});
   const [note, setNote] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -123,7 +124,15 @@ export default function SupervisorRevisionPage() {
       if (!response.ok) return;
       const data = (await response.json()) as LetterApi;
       setLetter(data);
-      setValues(data.values ?? {});
+      const refDate = data.createdAt ? new Date(data.createdAt) : new Date();
+      const ayStart = getAcademicYearStart(refDate);
+      const enriched: LetterValues = {
+        tahunMulai: String(ayStart),
+        tahunSelesai: String(ayStart + 1),
+        ...(data.values ?? {}),
+      };
+      setValues(enriched);
+      setOriginalValues(enriched);
     };
     loadLetter();
   }, [searchParams]);
@@ -193,6 +202,8 @@ export default function SupervisorRevisionPage() {
       : "-";
   }, [values?.angkatan, values?.nim, values?.semester, values?.tahunMasuk]);
 
+  const hasChanges = JSON.stringify(values) !== JSON.stringify(originalValues) || note.trim().length > 0;
+
   const handleSave = async () => {
     const letterId = searchParams?.get("letterId");
     if (!letterId) {
@@ -207,7 +218,7 @@ export default function SupervisorRevisionPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           status: "COMPLETED",
-          note: note || "Revisi Supervisor (dilanjutkan ke Manajer TU)",
+          note: note || "Diteruskan ke Manajer TU oleh Supervisor",
           values,
         }),
       });
@@ -238,12 +249,12 @@ export default function SupervisorRevisionPage() {
             Surat Masuk
           </Link>
           <span className="mx-2">/</span>
-          <span className="text-gray-700 font-medium">Revisi Supervisor</span>
+          <span className="text-gray-700 font-medium">Edit Surat</span>
         </div>
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-xl font-semibold text-gray-800">Revisi Supervisor</h1>
-            <p className="text-sm text-gray-600">Perbarui data surat sebelum diteruskan</p>
+            <h1 className="text-xl font-semibold text-gray-800">Edit Surat</h1>
+            <p className="text-sm text-gray-600">Perbaiki data surat, lalu teruskan ke Manajer TU</p>
           </div>
           <button
             onClick={handleBack}
@@ -374,13 +385,13 @@ export default function SupervisorRevisionPage() {
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Catatan Revisi</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Catatan (opsional)</label>
                 <textarea
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   className="w-full border rounded-lg px-3 py-2 text-sm"
                   rows={3}
-                  placeholder="Catatan revisi supervisor"
+                  placeholder="Catatan untuk Manajer TU mengenai perubahan yang dilakukan"
                 />
               </div>
             </div>
@@ -452,11 +463,11 @@ export default function SupervisorRevisionPage() {
           </button>
           <button
             onClick={handleSave}
-            className="flex items-center gap-2 px-6 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition"
-            disabled={isSaving}
+            className="flex items-center gap-2 px-6 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition disabled:opacity-40 disabled:cursor-not-allowed"
+            disabled={isSaving || !hasChanges}
           >
             <Save className="w-4 h-4" />
-            {isSaving ? "Menyimpan..." : "Simpan Revisi Supervisor"}
+            {isSaving ? "Menyimpan..." : "Simpan & Teruskan ke Manajer TU"}
           </button>
         </div>
       </footer>

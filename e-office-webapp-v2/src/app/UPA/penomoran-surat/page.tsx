@@ -106,9 +106,11 @@ export default function PenomoranSuratPage() {
   const searchParams = useSearchParams();
   const [zoom, setZoom] = useState(1);
   const [number, setNumber] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState("");
   const [letter, setLetter] = useState<LetterApi | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  // Pre-generate token so the published document uses a consistent token
+  const [previewToken] = useState(() => crypto.randomUUID());
 
   useEffect(() => {
     const letterId = searchParams?.get("letterId");
@@ -125,12 +127,6 @@ export default function PenomoranSuratPage() {
     loadLetter();
   }, [searchParams]);
 
-  const generateNumber = () => {
-    const year = new Date().getFullYear();
-    const random = Math.floor(Math.random() * 900) + 100;
-    setNumber(`${random}/UN7.5.8/UPA/${year}`);
-  };
-
   const handleSave = async () => {
     const letterId = searchParams?.get("letterId");
     if (!letterId) {
@@ -146,6 +142,8 @@ export default function PenomoranSuratPage() {
         body: JSON.stringify({
           action: "NUMBER",
           nomorSurat: number || undefined,
+          tanggalSurat: date || undefined,
+          verificationToken: previewToken,
           note: "Nomor surat diberikan oleh UPA",
         }),
       });
@@ -250,22 +248,13 @@ export default function PenomoranSuratPage() {
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Nomor Surat</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={number}
-                    onChange={(e) => setNumber(e.target.value)}
-                    className="flex-1 border rounded-lg px-3 py-2 text-sm"
-                    placeholder="Nomor surat"
-                  />
-                  <button
-                    type="button"
-                    onClick={generateNumber}
-                    className="px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-                  >
-                    Generate
-                  </button>
-                </div>
+                <input
+                  type="text"
+                  value={number}
+                  onChange={(e) => setNumber(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm"
+                  placeholder="Contoh: 123/UN7.5.8/UPA/2025"
+                />
               </div>
 
               <div>
@@ -345,7 +334,7 @@ export default function PenomoranSuratPage() {
                     academicYear={academicYear}
                     keperluan={values?.keperluan ?? "-"}
                     signatureImage={values?.signatureImage ?? null}
-                    signatureDate={formatSignedDate(values?.signedAt)}
+                    signatureDate={date ? formatSignedDate(date) : undefined}
                   />
                 </div>
               </div>

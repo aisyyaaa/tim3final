@@ -1,5 +1,5 @@
-import { authGuardPlugin } from "@backend/middlewares/auth.ts";
-import { Prisma } from "@backend/db/index.ts";
+import { authGuardPlugin } from "@backend/middlewares/auth";
+import { Prisma } from "@backend/db/index";
 import { Elysia, t } from "elysia";
 
 const draftDataSchema = t.Object({
@@ -137,15 +137,11 @@ export default new Elysia()
 				return status(404);
 			}
 
-			const updateData: {
-				title?: string;
-				letterTypeId?: string;
-				data?: Record<string, unknown>;
-			} = {};
+			const updateData: Prisma.LetterDraftUpdateInput = {};
 
 			if (typeof body.title !== "undefined") updateData.title = body.title;
 			if (typeof body.letterTypeId !== "undefined") {
-				updateData.letterTypeId = body.letterTypeId;
+				updateData.letterType = { connect: { id: body.letterTypeId } };
 			}
 			if (typeof body.data !== "undefined") {
 				const currentData =

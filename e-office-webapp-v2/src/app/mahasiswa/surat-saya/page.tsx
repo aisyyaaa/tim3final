@@ -43,23 +43,23 @@ type LetterRow = {
 };
 
 const statusLabel: Record<LetterStatus, string> = {
-  PENDING: "Menunggu Review",
-  IN_PROGRESS: "Perlu Revisi",
-  COMPLETED: "Diajukan ke Manajer TU",
-  UPA_REVIEW: "Diajukan ke UPA",
-  DONE: "Selesai",
-  MANAGER_REJECTED: "Ditolak Manajer TU",
-  REJECTED: "Ditolak Supervisor",
+  PENDING: "Surat diajukan ke Supervisor Akademik",
+  IN_PROGRESS: "Surat perlu revisi",
+  COMPLETED: "Surat diajukan ke Manajer TU",
+  UPA_REVIEW: "Surat diajukan ke UPA",
+  DONE: "Surat selesai",
+  MANAGER_REJECTED: "Surat ditolak oleh Manajer TU",
+  REJECTED: "Surat ditolak oleh Supervisor",
 };
 
 const statusBadge: Record<LetterStatus, string> = {
-  PENDING: "text-blue-700 dark:text-blue-300",
-  IN_PROGRESS: "text-orange-700 dark:text-orange-300",
-  COMPLETED: "text-green-700 dark:text-green-300",
-  UPA_REVIEW: "text-indigo-700 dark:text-indigo-300",
-  DONE: "text-emerald-700 dark:text-emerald-300",
-  MANAGER_REJECTED: "text-rose-700 dark:text-rose-300",
-  REJECTED: "text-red-700 dark:text-red-300",
+  PENDING: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
+  IN_PROGRESS: "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300",
+  COMPLETED: "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300",
+  UPA_REVIEW: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300",
+  DONE: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300",
+  MANAGER_REJECTED: "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300",
+  REJECTED: "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300",
 };
 
 const tujuanLabel: Record<LetterStatus, string> = {
@@ -249,7 +249,7 @@ export default function SuratSayaPage() {
                     <span className="truncate">{row.perihal}</span>
                     <span className="truncate text-slate-600 dark:text-slate-300">{row.tanggalDiajukan}</span>
                     <span className="truncate text-slate-700 dark:text-slate-100">{row.tujuan}</span>
-                    <span className={`text-xs font-semibold truncate ${statusBadge[row.status]}`}>{statusLabel[row.status]}</span>
+                    <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold leading-tight ${statusBadge[row.status]}`} style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{statusLabel[row.status]}</span>
                     <div className="flex justify-end">
                       <Button variant="ghost" size="icon" className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white" asChild>
                         <Link href={`/mahasiswa/surat-saya/detail?letterId=${row.id}`}>

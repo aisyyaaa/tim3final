@@ -1,6 +1,6 @@
 import { Elysia } from "elysia";
-import { authGuardPlugin } from "@backend/middlewares/auth.ts";
-import { MinioService } from "@backend/services/minio.service.ts";
+import { authGuardPlugin } from "@backend/middlewares/auth";
+import { MinioService } from "@backend/services/minio.service";
 
 export default new Elysia()
   .use(authGuardPlugin)

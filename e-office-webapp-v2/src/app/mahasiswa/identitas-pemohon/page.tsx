@@ -88,6 +88,7 @@ export default function IdentitasPemohonPage() {
   const isSavingRef = React.useRef(false);
   const autoSaveOnceRef = React.useRef(false);
   const profileLoadedRef = React.useRef(false);
+  const tahunMasukRef = React.useRef<string>("");
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     mode: "onChange",
@@ -170,6 +171,7 @@ export default function IdentitasPemohonPage() {
             alamat?: string;
             tempatLahir?: string;
             tanggalLahir?: string;
+            tahunMasuk?: string;
             departemen?: { name?: string };
             programStudi?: { name?: string };
           };
@@ -180,6 +182,7 @@ export default function IdentitasPemohonPage() {
           return;
         }
         const roleName = formatRoleName(profile.userRole?.[0]?.role?.name);
+        tahunMasukRef.current = mahasiswa?.tahunMasuk ?? "";
         form.reset({
           ...form.getValues(),
           namaLengkap: profile.name ?? "",
@@ -222,11 +225,15 @@ export default function IdentitasPemohonPage() {
           const letter = (await response.json()) as {
             values?: Omit<z.infer<typeof formSchema>, "tanggalLahir"> & {
               tanggalLahir?: string;
+              tahunMasuk?: string;
             };
           };
           if (isResubmit) {
             sessionStorage.setItem("resubmitOriginalValues", JSON.stringify(letter.values ?? {}));
             sessionStorage.setItem("resubmitLetterId", letterId);
+          }
+          if (letter.values?.tahunMasuk) {
+            tahunMasukRef.current = letter.values.tahunMasuk;
           }
           const parsedTanggal = letter.values?.tanggalLahir
             ? new Date(letter.values.tanggalLahir)
@@ -256,8 +263,12 @@ export default function IdentitasPemohonPage() {
         const draft = (await response.json()) as {
           data: Omit<z.infer<typeof formSchema>, "tanggalLahir"> & {
             tanggalLahir?: string;
+            tahunMasuk?: string;
           };
         };
+        if (draft.data.tahunMasuk) {
+          tahunMasukRef.current = draft.data.tahunMasuk;
+        }
         const parsedTanggal = draft.data.tanggalLahir
           ? new Date(draft.data.tanggalLahir)
           : form.getValues("tanggalLahir");
@@ -286,6 +297,7 @@ export default function IdentitasPemohonPage() {
       data: {
         ...values,
         tanggalLahir: values.tanggalLahir ? values.tanggalLahir.toISOString().slice(0, 10) : "",
+        tahunMasuk: tahunMasukRef.current,
       },
     };
 
@@ -602,7 +614,7 @@ export default function IdentitasPemohonPage() {
         </Card>
 
         <div className="mt-8 flex justify-between">
-          <Button variant="outline" className="px-8">
+          <Button variant="outline" className="px-8" onClick={() => router.push("/mahasiswa/draft-surat")}>
             Kembali
           </Button>
           <div className="flex gap-4">

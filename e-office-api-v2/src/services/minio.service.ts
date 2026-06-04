@@ -97,6 +97,8 @@ export abstract class MinioService {
 		contentType?: string,
 	): Promise<{ url: string; nameReplace: string }> {
 		try {
+			await MinioService.ensureBucket();
+
 			// Buat upload directory
 			const uploadDir = "./uploads";
 
@@ -235,4 +237,4 @@ export abstract class MinioService {
 	}
 }
 
-await MinioService.ensureBucket();
+// ensureBucket is called on first upload, not at module load time

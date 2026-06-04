@@ -1,4 +1,4 @@
-import { type LetterTemplate, Prisma } from "@backend/db/index.ts";
+import { type LetterTemplate, Prisma } from "@backend/db/index";
 import { CRUD } from "./__basicCRUD.ts";
 import type {
 	LetterTemplateCreateInput,
@@ -8,7 +8,7 @@ import type {
 	LetterTemplateUncheckedCreateInput,
 	LetterTemplateUpdateArgs,
 	LetterTemplateUpdateInput,
-} from "@backend/generated/prisma/models.ts";
+} from "@backend/generated/prisma/models";
 import { z } from "zod";
 import { LetterTypeService } from "./letterType.service.ts";
 

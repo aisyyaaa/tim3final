@@ -1,18 +1,10 @@
 "use client";
 export const dynamic = "force-dynamic";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  ZoomIn,
-  ZoomOut,
-  ChevronLeft,
-  FileText,
-  Upload,
-  RotateCcw,
-  Save,
-} from "lucide-react";
+import { ZoomIn, ZoomOut, ChevronLeft, FileText, RotateCcw, Save, X } from "lucide-react";
 
 import { StudentLetterPreview } from "@/components/letter/StudentLetterPreview";
 
@@ -41,306 +33,219 @@ type LetterApi = {
   id: string;
   status: string;
   createdAt: string;
-  letterType?: {
-    name: string;
-  } | null;
+  letterType?: { name: string } | null;
   createdBy?: {
     name?: string | null;
-    mahasiswa?: {
-      tahunMasuk?: string | number | null;
-      angkatan?: string | number | null;
-    } | null;
+    mahasiswa?: { tahunMasuk?: string | number | null; angkatan?: string | number | null } | null;
   } | null;
   values?: LetterValues | null;
 };
 
-const getAcademicYearStart = (date: Date) => {
-  const month = date.getMonth() + 1;
-  return month <= 6 ? date.getFullYear() - 1 : date.getFullYear();
-};
+type SignatureMode = "saved" | "scratch" | "upload";
 
+const getAcademicYearStart = (date: Date) => (date.getMonth() + 1 <= 6 ? date.getFullYear() - 1 : date.getFullYear());
 const parseEntryYear = (value?: string | number | null) => {
-  if (value === null || typeof value === "undefined") return null;
-  const trimmed = String(value).trim();
-  if (/^\d{4}$/.test(trimmed)) {
-    return Number(trimmed);
-  }
-  return null;
+  if (value == null) return null;
+  const t = String(value).trim();
+  return /^\d{4}$/.test(t) ? Number(t) : null;
 };
-
-
 const getSemesterNumber = (entryYear: number | null, date: Date) => {
   if (!entryYear) return null;
-  const currentYear = date.getFullYear();
-  const diffYears = currentYear - entryYear;
-  if (diffYears < 0) return null;
-  const month = date.getMonth() + 1;
-  const base = diffYears * 2;
-  const raw = month <= 6 ? base + 2 : base + 1;
-  if (raw < 1) return null;
-  return Math.min(raw, 14);
+  const diff = date.getFullYear() - entryYear;
+  if (diff < 0) return null;
+  return Math.min(diff * 2 + (date.getMonth() + 1 <= 6 ? 2 : 1), 14);
 };
-
-const spellNumberId = (value: number) => {
-  const mapping: Record<number, string> = {
-    1: "Satu",
-    2: "Dua",
-    3: "Tiga",
-    4: "Empat",
-    5: "Lima",
-    6: "Enam",
-    7: "Tujuh",
-    8: "Delapan",
-    9: "Sembilan",
-    10: "Sepuluh",
-    11: "Sebelas",
-    12: "Dua Belas",
-    13: "Tiga Belas",
-    14: "Empat Belas",
-  };
-  return mapping[value] ?? `${value}`;
+const spellNumberId = (v: number) => {
+  const m: Record<number, string> = { 1:"Satu",2:"Dua",3:"Tiga",4:"Empat",5:"Lima",6:"Enam",7:"Tujuh",8:"Delapan",9:"Sembilan",10:"Sepuluh",11:"Sebelas",12:"Dua Belas",13:"Tiga Belas",14:"Empat Belas" };
+  return m[v] ?? `${v}`;
 };
-const formatSemesterValue = (value?: string) => {
-  if (!value) return value;
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return value;
-  return `${numeric} (${spellNumberId(numeric)})`;
-};
-
 
 export default function PenandatangananSuratPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [zoom, setZoom] = useState(1);
-  const [signature, setSignature] = useState<string | null>(null);
-  const [signatureMode, setSignatureMode] = useState<"scratch" | "upload">("scratch");
-  const [savedScratch, setSavedScratch] = useState<string | null>(null);
-  const [savedUpload, setSavedUpload] = useState<string | null>(null);
+  const [signature, setSignature] = useState<string | null>(null); // currently applied to letter
+  const [signatureMode, setSignatureMode] = useState<SignatureMode>("saved");
+  const [savedSig, setSavedSig] = useState<string | null>(null); // TTD Tersimpan
+  const [pendingUpload, setPendingUpload] = useState<string | null>(null); // uploaded but not yet applied
   const [signatureDate, setSignatureDate] = useState<string | null>(null);
   const [letter, setLetter] = useState<LetterApi | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
+  const [showPreviewModal, setShowPreviewModal] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const hasStrokeRef = useRef(false);
+  const letterWrapRef = useRef<HTMLDivElement | null>(null);
 
-  const handleSaveAndNext = async () => {
-    const letterId = searchParams?.get("letterId");
-    if (!letterId) {
-      alert("ID surat tidak ditemukan.");
-      return;
-    }
-    if (!signature) {
-      alert("Silakan simpan tanda tangan terlebih dahulu.");
-      return;
-    }
-    const response = await fetch(`${API_BASE}/letters/${letterId}/actions/manager`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "APPROVE",
-        signatureImage: signature,
-        signedAt: new Date().toISOString(),
-      }),
-    });
-    if (!response.ok) {
-      alert("Gagal menyimpan tanda tangan. Silakan coba lagi.");
-      return;
-    }
-    alert("Surat berhasil ditandatangani!");
-    router.push("/manajerTU/penerima");
-  };
+  // Drag/resize overlay state (coords in unscaled letter px)
+  const [sigPos, setSigPos] = useState<{ x: number; y: number } | null>(null);
+  const [sigSize, setSigSize] = useState({ w: 0, h: 0 });
+  const dragRef = useRef<{ px: number; py: number; ox: number; oy: number } | null>(null);
+  const resizeRef = useRef<{ px: number; ow: number; oh: number } | null>(null);
 
+  const letterId = searchParams?.get("letterId");
+
+  // Load saved signature and letter
   useEffect(() => {
-    const savedScratchSignature = localStorage.getItem("managerSignatureScratch");
-    const savedUploadSignature = localStorage.getItem("managerSignatureUpload");
-    const savedMode = localStorage.getItem("managerSignatureMode");
-    const initialMode = savedMode === "upload" ? "upload" : "scratch";
-    if (savedScratchSignature) {
-      setSavedScratch(savedScratchSignature);
+    // Migrate old keys if needed
+    const legacyScratch = localStorage.getItem("managerSignatureScratch");
+    const legacyUpload = localStorage.getItem("managerSignatureUpload");
+    let saved = localStorage.getItem("managerSignatureSaved");
+    if (!saved && (legacyScratch || legacyUpload)) {
+      saved = legacyScratch ?? legacyUpload;
+      if (saved) localStorage.setItem("managerSignatureSaved", saved);
     }
-    if (savedUploadSignature) {
-      setSavedUpload(savedUploadSignature);
-    }
-    setSignatureMode(initialMode);
-    if (initialMode === "scratch" && savedScratchSignature) {
-      applySignature(savedScratchSignature);
-    }
-    if (initialMode === "upload" && savedUploadSignature) {
-      applySignature(savedUploadSignature);
+    if (saved) {
+      setSavedSig(saved);
+      setSignatureMode("saved");
+    } else {
+      setSignatureMode("scratch");
     }
   }, []);
 
   useEffect(() => {
-    const letterId = searchParams?.get("letterId");
     if (!letterId) return;
-    const loadLetter = async () => {
-      const response = await fetch(`${API_BASE}/letters/${letterId}?scope=all`, {
-        credentials: "include",
-      });
-      if (!response.ok) return;
-      const data = (await response.json()) as LetterApi;
-      setLetter(data);
+    const load = async () => {
+      const res = await fetch(`${API_BASE}/letters/${letterId}?scope=all`, { credentials: "include" });
+      if (!res.ok) return;
+      setLetter((await res.json()) as LetterApi);
     };
-    loadLetter();
-  }, [searchParams]);
-
-  useEffect(() => {
-    localStorage.setItem("managerSignatureMode", signatureMode);
-  }, [signatureMode]);
+    load();
+  }, [letterId]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const resizeCanvas = () => {
+    const resize = () => {
       const rect = canvas.getBoundingClientRect();
       const ratio = (window.devicePixelRatio || 1) * 2;
       canvas.width = Math.round(rect.width * ratio);
       canvas.height = Math.round(rect.height * ratio);
-      const context = canvas.getContext("2d");
-      if (!context) return;
-      context.lineWidth = 2 * ratio;
-      context.lineCap = "round";
-      context.lineJoin = "round";
-      const isDark = document.documentElement.classList.contains("dark");
-      context.strokeStyle = isDark ? "#ffffff" : "#0f172a";
-      context.imageSmoothingEnabled = true;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.lineWidth = 2 * ratio;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = document.documentElement.classList.contains("dark") ? "#ffffff" : "#0f172a";
+      ctx.imageSmoothingEnabled = true;
     };
-    resizeCanvas();
-    window.addEventListener("resize", resizeCanvas);
-    return () => window.removeEventListener("resize", resizeCanvas);
-  }, []);
+    resize();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [signatureMode]);
 
   const formatTanggal = (value?: string) => {
     if (!value) return "-";
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) return value;
-    return parsed.toLocaleDateString("id-ID", {
-      day: "2-digit",
-      month: "long",
-      year: "numeric",
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return value;
+    return d.toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" });
+  };
+
+  const snapToSigArea = () => {
+    const wrap = letterWrapRef.current;
+    if (!wrap) return;
+    const area = wrap.querySelector<HTMLElement>("[data-sig-area]");
+    if (!area) return;
+    const wrapRect = wrap.getBoundingClientRect();
+    const areaRect = area.getBoundingClientRect();
+    setSigPos({
+      x: (areaRect.left - wrapRect.left) / zoom,
+      y: (areaRect.top - wrapRect.top) / zoom,
+    });
+    setSigSize({
+      w: areaRect.width / zoom,
+      h: areaRect.height / zoom,
     });
   };
-  const getTodayLabel = () => formatTanggal(new Date().toISOString());
 
   const applySignature = (value: string | null) => {
     setSignature(value);
-    setSignatureDate(value ? getTodayLabel() : null);
+    setSignatureDate(null);
+    if (value) setTimeout(snapToSigArea, 30);
+    else setSigPos(null);
   };
 
+  const onDragDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    if (!sigPos) return;
+    dragRef.current = { px: e.clientX, py: e.clientY, ox: sigPos.x, oy: sigPos.y };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    setSigPos({
+      x: dragRef.current.ox + (e.clientX - dragRef.current.px) / zoom,
+      y: dragRef.current.oy + (e.clientY - dragRef.current.py) / zoom,
+    });
+  };
+  const onDragUp = () => { dragRef.current = null; };
+
+  const onResizeDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    resizeRef.current = { px: e.clientX, ow: sigSize.w, oh: sigSize.h };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizeRef.current) return;
+    const delta = (e.clientX - resizeRef.current.px) / zoom;
+    const ratio = resizeRef.current.oh / resizeRef.current.ow;
+    const newW = Math.max(40, resizeRef.current.ow + delta);
+    setSigSize({ w: newW, h: newW * ratio });
+  };
+  const onResizeUp = () => { resizeRef.current = null; };
+
   const normalizeSignature = (canvas: HTMLCanvasElement) => {
-    const context = canvas.getContext("2d");
-    if (!context) return null;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
     const { width, height } = canvas;
-    const imageData = context.getImageData(0, 0, width, height);
+    const imageData = ctx.getImageData(0, 0, width, height);
     const data = imageData.data;
-    let minX = width;
-    let minY = height;
-    let maxX = 0;
-    let maxY = 0;
-    let found = false;
-    for (let y = 0; y < height; y += 1) {
-      for (let x = 0; x < width; x += 1) {
-        const idx = (y * width + x) * 4 + 3;
-        if (data[idx] > 0) {
+    let minX = width, minY = height, maxX = 0, maxY = 0, found = false;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (data[(y * width + x) * 4 + 3] > 0) {
           found = true;
-          if (x < minX) minX = x;
-          if (y < minY) minY = y;
-          if (x > maxX) maxX = x;
-          if (y > maxY) maxY = y;
+          if (x < minX) minX = x; if (y < minY) minY = y;
+          if (x > maxX) maxX = x; if (y > maxY) maxY = y;
         }
       }
     }
     if (!found) return null;
-    const padding = 6;
-    minX = Math.max(0, minX - padding);
-    minY = Math.max(0, minY - padding);
-    maxX = Math.min(width - 1, maxX + padding);
-    maxY = Math.min(height - 1, maxY + padding);
-    const cropWidth = maxX - minX + 1;
-    const cropHeight = maxY - minY + 1;
-    const targetCanvas = document.createElement("canvas");
-    targetCanvas.width = width;
-    targetCanvas.height = height;
-    const targetCtx = targetCanvas.getContext("2d");
-    if (!targetCtx) return null;
-    targetCtx.clearRect(0, 0, width, height);
-    const drawWidth = cropWidth;
-    const drawHeight = cropHeight;
-    const offsetX = (width - drawWidth) / 2;
-    const offsetY = (height - drawHeight) / 2;
-    targetCtx.drawImage(
-      canvas,
-      minX,
-      minY,
-      cropWidth,
-      cropHeight,
-      offsetX,
-      offsetY,
-      drawWidth,
-      drawHeight
-    );
-    const recolor = targetCtx.getImageData(0, 0, width, height);
-    const recolorData = recolor.data;
-    for (let i = 0; i < recolorData.length; i += 4) {
-      if (recolorData[i + 3] > 0) {
-        recolorData[i] = 0;
-        recolorData[i + 1] = 0;
-        recolorData[i + 2] = 0;
-      }
+    const pad = 6;
+    minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
+    maxX = Math.min(width - 1, maxX + pad); maxY = Math.min(height - 1, maxY + pad);
+    const cw = maxX - minX + 1, ch = maxY - minY + 1;
+    const out = document.createElement("canvas");
+    out.width = width; out.height = height;
+    const octx = out.getContext("2d")!;
+    octx.clearRect(0, 0, width, height);
+    const ox = (width - cw) / 2, oy = (height - ch) / 2;
+    octx.drawImage(canvas, minX, minY, cw, ch, ox, oy, cw, ch);
+    const recolor = octx.getImageData(0, 0, width, height);
+    for (let i = 0; i < recolor.data.length; i += 4) {
+      if (recolor.data[i + 3] > 0) { recolor.data[i] = 0; recolor.data[i+1] = 0; recolor.data[i+2] = 0; }
     }
-    targetCtx.putImageData(recolor, 0, 0);
-    return targetCanvas.toDataURL("image/png");
+    octx.putImageData(recolor, 0, 0);
+    return out.toDataURL("image/png");
   };
-
-  const values = letter?.values ?? null;
-  const referenceDate = new Date();
-  const academicYearStart = getAcademicYearStart(referenceDate);
-  const academicYear = values?.tahunMulai || values?.tahunSelesai
-    ? { start: values?.tahunMulai ?? "-", end: values?.tahunSelesai ?? "-" }
-    : { start: `${academicYearStart}`, end: `${academicYearStart + 1}` };
-  const entryYear =
-    parseEntryYear(values?.tahunMasuk) ??
-    parseEntryYear(values?.angkatan) ??
-    parseEntryYear(letter?.createdBy?.mahasiswa?.tahunMasuk) ??
-    parseEntryYear(letter?.createdBy?.mahasiswa?.angkatan);
-  const computedSemester = getSemesterNumber(entryYear, referenceDate);
-  const semesterLabel = values?.semester
-    ? formatSemesterValue(values.semester)
-    : computedSemester
-    ? `${computedSemester} (${spellNumberId(computedSemester)})`
-    : "-";
-
-  const statusLabel = useMemo(() => {
-    const status = letter?.status ?? "";
-    if (!status) return "-";
-    if (status === "PENDING") return "Menunggu TTD";
-    if (status === "IN_PROGRESS") return "Perlu Revisi";
-    if (status === "COMPLETED") return "Selesai";
-    if (status === "REJECTED" || status === "MANAGER_REJECTED") return "Ditolak";
-    return status;
-  }, [letter?.status]);
 
   const getCanvasPoint = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
     return {
-      x: (event.clientX - rect.left) * scaleX,
-      y: (event.clientY - rect.top) * scaleY,
+      x: (event.clientX - rect.left) * (canvas.width / rect.width),
+      y: (event.clientY - rect.top) * (canvas.height / rect.height),
     };
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d");
-    const point = getCanvasPoint(event);
-    if (!canvas || !context || !point) return;
+    const ctx = canvas?.getContext("2d");
+    const pt = getCanvasPoint(event);
+    if (!canvas || !ctx || !pt) return;
     canvas.setPointerCapture(event.pointerId);
-    context.beginPath();
-    context.moveTo(point.x, point.y);
+    ctx.beginPath(); ctx.moveTo(pt.x, pt.y);
     hasStrokeRef.current = false;
     setIsDrawing(true);
   };
@@ -348,41 +253,54 @@ export default function PenandatangananSuratPage() {
   const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawing) return;
     const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d");
-    const point = getCanvasPoint(event);
-    if (!canvas || !context || !point) return;
-    context.lineTo(point.x, point.y);
-    context.stroke();
+    const ctx = canvas?.getContext("2d");
+    const pt = getCanvasPoint(event);
+    if (!canvas || !ctx || !pt) return;
+    ctx.lineTo(pt.x, pt.y); ctx.stroke();
     hasStrokeRef.current = true;
   };
 
   const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawing) return;
-    const canvas = canvasRef.current;
-    if (canvas) {
-      canvas.releasePointerCapture(event.pointerId);
-    }
+    canvasRef.current?.releasePointerCapture(event.pointerId);
     setIsDrawing(false);
   };
 
   const clearCanvas = () => {
     const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d");
-    if (!canvas || !context) return;
-    context.clearRect(0, 0, canvas.width, canvas.height);
+    const ctx = canvas?.getContext("2d");
+    if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
   };
 
-  const saveSignature = () => {
+  const saveToSaved = (dataUrl: string) => {
+    if (dataUrl) {
+      localStorage.setItem("managerSignatureSaved", dataUrl);
+      setSavedSig(dataUrl);
+    }
+  };
+
+  // "Simpan TTD" in scratchpad: ONLY saves to TTD Tersimpan, does NOT apply to letter
+  const handleSaveScratch = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const dataUrl = normalizeSignature(canvas) ?? canvas.toDataURL("image/png");
-    localStorage.setItem("managerSignatureScratch", dataUrl);
-    setSavedScratch(dataUrl);
-    applySignature(dataUrl);
+    saveToSaved(dataUrl);
+    // switch to saved tab to show it was saved
+    setSignatureMode("saved");
   };
 
-  const handleUploadClick = () => {
-    fileInputRef.current?.click();
+  // "Pakai TTD" bottom button: apply to letter without saving to TTD Tersimpan
+  const handleApply = () => {
+    if (signatureMode === "scratch") {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      // just apply, don't save
+      applySignature(normalizeSignature(canvas) ?? canvas.toDataURL("image/png"));
+    } else if (signatureMode === "upload") {
+      if (pendingUpload) applySignature(pendingUpload);
+    } else if (signatureMode === "saved") {
+      if (savedSig) applySignature(savedSig);
+    }
   };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -391,65 +309,82 @@ export default function PenandatangananSuratPage() {
     const reader = new FileReader();
     reader.onload = () => {
       const result = typeof reader.result === "string" ? reader.result : null;
-      if (result) {
-        setSignatureMode("upload");
-        setSavedUpload(result);
-        localStorage.setItem("managerSignatureUpload", result);
-        applySignature(result);
-      }
+      if (result) setPendingUpload(result);
     };
     reader.readAsDataURL(file);
+    event.target.value = ""; // allow re-selecting same file
   };
 
-  const handleModeChange = (mode: "scratch" | "upload") => {
-    setSignatureMode(mode);
-    if (mode === "scratch") {
-      applySignature(savedScratch ?? null);
-      return;
-    }
-    applySignature(savedUpload ?? null);
+  const handleSaveAndNext = async () => {
+    if (!letterId) { alert("ID surat tidak ditemukan."); return; }
+    if (!signature) { alert("Silakan simpan tanda tangan terlebih dahulu."); return; }
+    const res = await fetch(`${API_BASE}/letters/${letterId}/actions/manager`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "APPROVE", signatureImage: signature, signedAt: new Date().toISOString() }),
+    });
+    if (!res.ok) { alert("Gagal menyimpan tanda tangan. Silakan coba lagi."); return; }
+    alert("Surat berhasil ditandatangani!");
+    router.push("/manajerTU/penerima");
   };
+
+  const values = letter?.values ?? null;
+  const referenceDate = useMemo(() => new Date(), []);
+  const academicYearStart = getAcademicYearStart(referenceDate);
+  const academicYear = values?.tahunMulai || values?.tahunSelesai
+    ? { start: values?.tahunMulai ?? "-", end: values?.tahunSelesai ?? "-" }
+    : { start: `${academicYearStart}`, end: `${academicYearStart + 1}` };
+  const entryYear = parseEntryYear(values?.tahunMasuk) ?? parseEntryYear(values?.angkatan) ?? parseEntryYear(letter?.createdBy?.mahasiswa?.tahunMasuk) ?? parseEntryYear(letter?.createdBy?.mahasiswa?.angkatan);
+  const computedSemNum = getSemesterNumber(entryYear, referenceDate);
+  const semesterLabel = values?.semester
+    ? `${Number(values.semester)} (${spellNumberId(Number(values.semester))})`
+    : computedSemNum ? `${computedSemNum} (${spellNumberId(computedSemNum)})` : "-";
+
+  const statusLabel = useMemo(() => {
+    const s = letter?.status ?? "";
+    if (s === "PENDING") return "Menunggu TTD";
+    if (s === "IN_PROGRESS") return "Perlu Revisi";
+    if (s === "COMPLETED") return "Selesai";
+    if (s === "REJECTED" || s === "MANAGER_REJECTED") return "Ditolak";
+    return s || "-";
+  }, [letter?.status]);
+
+  const tabClass = (mode: SignatureMode) =>
+    `flex-1 rounded-lg border px-3 py-2 text-sm font-semibold transition ${
+      signatureMode === mode
+        ? "border-blue-600 bg-blue-50 text-blue-700"
+        : "border-slate-200 text-slate-700 hover:bg-slate-50"
+    }`;
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* ===== HEADER ===== */}
+      {/* HEADER */}
       <header className="bg-white border-b px-6 py-4 shadow-sm">
         <div className="flex items-center text-sm text-gray-500 mb-2">
-          <Link href="/manajerTU/dashboard" className="hover:text-blue-600">
-            Dashboard
-          </Link>
+          <Link href="/manajerTU/dashboard" className="hover:text-blue-600">Dashboard</Link>
           <span className="mx-2">/</span>
-          <Link href="/manajerTU/penerima" className="hover:text-blue-600">
-            Surat Masuk
-          </Link>
+          <Link href="/manajerTU/penerima" className="hover:text-blue-600">Surat Masuk</Link>
           <span className="mx-2">/</span>
           <span className="text-gray-700 font-medium">Penandatanganan</span>
         </div>
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-xl font-semibold text-gray-800">
-              Penandatanganan Surat
-            </h1>
-            <p className="text-sm text-gray-600">
-              Tandatangani surat sebelum diterbitkan
-            </p>
+            <h1 className="text-xl font-semibold text-gray-800">Penandatanganan Surat</h1>
+            <p className="text-sm text-gray-600">Tandatangani surat sebelum diterbitkan</p>
           </div>
-          <div className="flex items-center gap-2 text-sm">
-            <Link
-              href={searchParams?.get("letterId")
-                ? `/manajerTU/identitas-pemohon?letterId=${searchParams?.get("letterId")}`
-                : "/manajerTU/identitas-pemohon"}
-              className="flex items-center gap-2 px-4 py-2 border rounded-lg hover:bg-gray-50"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              Kembali
-            </Link>
-          </div>
+          <Link
+            href={letterId ? `/manajerTU/identitas-pemohon?letterId=${letterId}` : "/manajerTU/identitas-pemohon"}
+            className="flex items-center gap-2 px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            Kembali
+          </Link>
         </div>
       </header>
 
       <div className="flex flex-col lg:flex-row gap-6 p-6">
-        {/* ===== LEFT PANEL ===== */}
+        {/* LEFT PANEL */}
         <div className="lg:w-80 space-y-6">
           {/* Detail Surat */}
           <div className="bg-white rounded-xl border shadow-sm p-5">
@@ -468,73 +403,67 @@ export default function PenandatangananSuratPage() {
 
           {/* Signature Panel */}
           <div className="bg-white rounded-xl border shadow-sm p-5">
-            <h3 className="font-semibold mb-4">Tanda Tangan Digital</h3>
-            <div className="mb-4 flex gap-2 text-sm">
-              <button
-                type="button"
-                onClick={() => handleModeChange("scratch")}
-                className={`flex-1 rounded-lg border px-3 py-2 font-semibold ${
-                  signatureMode === "scratch"
-                    ? "border-blue-600 bg-blue-50 text-blue-700"
-                    : "border-slate-200 text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                Scratchpad
-              </button>
-              <button
-                type="button"
-                onClick={() => handleModeChange("upload")}
-                className={`flex-1 rounded-lg border px-3 py-2 font-semibold ${
-                  signatureMode === "upload"
-                    ? "border-blue-600 bg-blue-50 text-blue-700"
-                    : "border-slate-200 text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                Upload
-              </button>
+            <h3 className="font-semibold mb-3">Tanda Tangan Digital</h3>
+
+            {/* 3 Tabs */}
+            <div className="mb-4 flex gap-1.5 text-sm">
+              <button type="button" onClick={() => setSignatureMode("saved")} className={tabClass("saved")}>TTD Tersimpan</button>
+              <button type="button" onClick={() => setSignatureMode("scratch")} className={tabClass("scratch")}>Scratchpad</button>
+              <button type="button" onClick={() => setSignatureMode("upload")} className={tabClass("upload")}>Upload</button>
             </div>
-            {signature ? (
-              <div className="mb-4 rounded-lg border border-slate-200 bg-white px-4 py-3 text-center dark:border-slate-700 dark:bg-slate-900">
-                <div className="mb-2">
-                  <img
-                    src={signature}
-                    alt="Tanda Tangan"
-                    className="h-16 mx-auto dark:invert"
-                  />
-                </div>
-                <p className="text-sm text-gray-600 dark:text-slate-300">Tanda tangan siap digunakan</p>
+
+            {/* Current applied signature preview */}
+            {signature && (
+              <div className="mb-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-center">
+                <img src={signature} alt="Tanda Tangan" className="max-h-16 w-auto mx-auto object-contain dark:invert" />
+                <p className="mt-1 text-xs text-gray-500">Tanda tangan siap digunakan</p>
               </div>
-            ) : null}
-            {signatureMode === "scratch" ? (
+            )}
+
+            {/* Tab: TTD Tersimpan */}
+            {signatureMode === "saved" && (
+              <div className="space-y-3">
+                {savedSig ? (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <p className="mb-2 text-xs font-semibold text-slate-600">TTD Tersimpan</p>
+                    <img src={savedSig} alt="TTD Tersimpan" className="max-h-20 w-auto mx-auto object-contain dark:invert" />
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500">
+                    Belum ada TTD tersimpan. Buat dari Scratchpad atau Upload.
+                  </div>
+                )}
+                {savedSig && (
+                  <button
+                    type="button"
+                    onClick={() => { localStorage.removeItem("managerSignatureSaved"); setSavedSig(null); }}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
+                  >
+                    Hapus TTD Tersimpan
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Tab: Scratchpad */}
+            {signatureMode === "scratch" && (
               <div className="rounded-lg border border-slate-200 bg-white p-3">
-                <div className="text-xs font-semibold text-slate-600 mb-2">Buat tanda tangan</div>
+                <div className="text-xs font-semibold text-slate-600 mb-2">Gambar tanda tangan</div>
                 <canvas
                   ref={canvasRef}
-                  className="h-56 w-full rounded-md border border-slate-200 bg-white"
+                  className="h-72 w-full rounded-md border border-slate-200 bg-white"
                   onPointerDown={handlePointerDown}
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
                   onPointerLeave={handlePointerUp}
                 />
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-3 flex gap-2">
                   <button
                     type="button"
-                    onClick={saveSignature}
+                    onClick={handleSaveScratch}
                     className="flex-1 rounded-lg bg-blue-600 px-3 py-2 text-sm text-white hover:bg-blue-700"
                   >
-                    Simpan Tanda Tangan
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const canvas = canvasRef.current;
-                      if (!canvas) return;
-                      const dataUrl = normalizeSignature(canvas) ?? canvas.toDataURL("image/png");
-                      applySignature(dataUrl);
-                    }}
-                    className="flex-1 rounded-lg border border-blue-200 px-3 py-2 text-sm text-blue-700 hover:bg-blue-50"
-                  >
-                    Pakai Tanda Tangan
+                    Simpan TTD
                   </button>
                   <button
                     type="button"
@@ -544,50 +473,51 @@ export default function PenandatangananSuratPage() {
                     Bersihkan
                   </button>
                 </div>
-                {savedScratch ? (
-                  <button
-                    type="button"
-                    onClick={() => applySignature(savedScratch)}
-                    className="mt-3 w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700 hover:bg-blue-100"
-                  >
-                    Pakai Tanda Tangan Tersimpan
-                  </button>
-                ) : null}
               </div>
-            ) : (
+            )}
+
+            {/* Tab: Upload */}
+            {signatureMode === "upload" && (
               <div className="space-y-3">
                 <button
                   type="button"
-                  onClick={handleUploadClick}
+                  onClick={() => fileInputRef.current?.click()}
                   className="w-full bg-blue-600 text-white py-3 rounded-lg text-sm hover:bg-blue-700 transition"
                 >
-                  {savedUpload ? "Ganti Upload" : "Upload Tanda Tangan"}
+                  {pendingUpload ? "Ganti File" : "Pilih File TTD"}
                 </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleFileChange}
-                />
-                {savedUpload ? (
-                  <button
-                    type="button"
-                    onClick={() => applySignature(savedUpload)}
-                    className="w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700 hover:bg-blue-100"
-                  >
-                    Pakai Tanda Tangan Tersimpan
-                  </button>
-                ) : null}
+                <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
+                {pendingUpload && (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-3">
+                    <img src={pendingUpload} alt="Preview upload" className="max-h-24 w-auto mx-auto object-contain" />
+                    <button
+                      type="button"
+                      onClick={() => saveToSaved(pendingUpload)}
+                      className="w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700 hover:bg-blue-100"
+                    >
+                      Simpan sebagai TTD Tersimpan
+                    </button>
+                  </div>
+                )}
               </div>
             )}
-            <div className="mt-3">
+
+            {/* Bottom row: Pakai + Hapus */}
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={handleApply}
+                disabled={(signatureMode === "saved" && !savedSig) || (signatureMode === "upload" && !pendingUpload)}
+                className="flex-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Pakai TTD
+              </button>
               <button
                 type="button"
                 onClick={() => applySignature(null)}
-                className="w-full border border-gray-300 text-gray-700 py-3 rounded-lg text-sm hover:bg-gray-50 transition"
+                className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
               >
-                Hapus Tanda Tangan
+                Hapus TTD
               </button>
             </div>
           </div>
@@ -596,65 +526,44 @@ export default function PenandatangananSuratPage() {
           <div className="bg-white rounded-xl border shadow-sm p-5">
             <h3 className="font-semibold mb-4">Aksi Cepat</h3>
             <div className="space-y-3">
-              <Link
-                href="/manajerTU/pratinjau-surat"
-                className="block text-center border border-gray-300 text-gray-700 py-3 rounded-lg text-sm hover:bg-gray-50 transition"
+              <button
+                type="button"
+                onClick={() => setShowPreviewModal(true)}
+                className="block w-full text-center border border-gray-300 text-gray-700 py-3 rounded-lg text-sm hover:bg-gray-50 transition"
               >
                 Lihat Pratinjau
-              </Link>
-              <Link
-                href={searchParams?.get("letterId")
-                  ? `/manajerTU/identitas-pemohon?letterId=${searchParams?.get("letterId")}`
-                  : "/manajerTU/identitas-pemohon"}
-                className="block text-center border border-gray-300 text-gray-700 py-3 rounded-lg text-sm hover:bg-gray-50 transition"
-              >
-                Kembali ke Detail
-              </Link>
+              </button>
             </div>
           </div>
         </div>
 
-        {/* ===== MAIN PREVIEW ===== */}
+        {/* MAIN PREVIEW */}
         <div className="flex-1 flex flex-col">
-          {/* Toolbar */}
           <div className="bg-white rounded-xl border shadow-sm p-4 mb-6">
             <div className="flex justify-between items-center">
               <div className="flex items-center gap-4">
                 <span className="text-sm font-medium">Pratinjau Surat</span>
-                <span className="text-xs text-gray-500 px-2 py-1 bg-gray-100 rounded">
-                  Halaman 1 dari 1
-                </span>
+                {signature
+                  ? <span className="text-xs text-blue-600 px-2 py-1 bg-blue-50 rounded">Geser TTD · Tarik sudut biru untuk resize</span>
+                  : <span className="text-xs text-gray-500 px-2 py-1 bg-gray-100 rounded">Halaman 1 dari 1</span>
+                }
               </div>
               <div className="flex items-center gap-3">
-                <button
-                  onClick={() => setZoom(z => Math.max(z - 0.1, 0.5))}
-                  className="p-2 border rounded-lg hover:bg-gray-50"
-                  title="Zoom Out"
-                >
+                <button onClick={() => setZoom(z => Math.max(z - 0.1, 0.5))} className="p-2 border rounded-lg hover:bg-gray-50">
                   <ZoomOut className="w-5 h-5" />
                 </button>
-                <span className="w-16 text-center text-sm font-medium">
-                  {Math.round(zoom * 100)}%
-                </span>
-                <button
-                  onClick={() => setZoom(z => Math.min(z + 0.1, 2))}
-                  className="p-2 border rounded-lg hover:bg-gray-50"
-                  title="Zoom In"
-                >
+                <span className="w-16 text-center text-sm font-medium">{Math.round(zoom * 100)}%</span>
+                <button onClick={() => setZoom(z => Math.min(z + 0.1, 2))} className="p-2 border rounded-lg hover:bg-gray-50">
                   <ZoomIn className="w-5 h-5" />
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Document Preview */}
           <div className="flex-1 bg-white rounded-xl border shadow-sm p-8 overflow-auto">
             <div className="flex justify-center">
-              <div
-                className="transition-transform duration-200 origin-top"
-                style={{ transform: `scale(${zoom})` }}
-              >
-                <div className="border border-slate-300 bg-white shadow-sm">
+              <div className="transition-transform duration-200 origin-top" style={{ transform: `scale(${zoom})` }}>
+                <div ref={letterWrapRef} className="relative border border-slate-300 bg-white shadow-sm">
                   <StudentLetterPreview
                     nomor={values?.nomorSurat ?? values?.nomor ?? "-"}
                     applicant={{
@@ -668,9 +577,26 @@ export default function PenandatangananSuratPage() {
                     }}
                     academicYear={academicYear}
                     keperluan={values?.keperluan ?? "-"}
-                    signatureImage={signature}
+                    signatureImage={null}
                     signatureDate={signatureDate ?? undefined}
                   />
+                  {signature && sigPos && sigSize.w > 0 && (
+                    <div
+                      style={{ position: "absolute", left: sigPos.x, top: sigPos.y, width: sigSize.w, height: sigSize.h, cursor: "grab", userSelect: "none", touchAction: "none", overflow: "hidden" }}
+                      onPointerDown={onDragDown}
+                      onPointerMove={onDragMove}
+                      onPointerUp={onDragUp}
+                    >
+                      <img src={signature} alt="TTD" style={{ width: "100%", height: "100%", objectFit: "contain", objectPosition: "center", display: "block", pointerEvents: "none" }} draggable={false} />
+                      {/* resize handle */}
+                      <div
+                        style={{ position: "absolute", bottom: -5, right: -5, width: 12, height: 12, background: "#3b82f6", borderRadius: 2, cursor: "se-resize", border: "2px solid white", touchAction: "none" }}
+                        onPointerDown={onResizeDown}
+                        onPointerMove={onResizeMove}
+                        onPointerUp={onResizeUp}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -678,11 +604,11 @@ export default function PenandatangananSuratPage() {
         </div>
       </div>
 
-      {/* ===== FOOTER ACTIONS ===== */}
+      {/* FOOTER ACTIONS */}
       <footer className="bg-white border-t px-6 py-4 mt-6">
         <div className="flex justify-between items-center">
           <Link
-            href="/manajerTU/identitas-pemohon"
+            href={letterId ? `/manajerTU/identitas-pemohon?letterId=${letterId}` : "/manajerTU/identitas-pemohon"}
             className="flex items-center gap-2 px-4 py-2 border rounded-lg text-sm hover:bg-gray-50 transition"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -697,9 +623,7 @@ export default function PenandatangananSuratPage() {
               Reset
             </button>
             <button
-              onClick={() => {
-                handleSaveAndNext();
-              }}
+              onClick={handleSaveAndNext}
               className="flex items-center gap-2 px-6 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700 transition"
             >
               <Save className="w-4 h-4" />
@@ -708,6 +632,38 @@ export default function PenandatangananSuratPage() {
           </div>
         </div>
       </footer>
+
+      {/* Preview Modal */}
+      {showPreviewModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowPreviewModal(false)}>
+          <div className="relative max-h-[90vh] w-full max-w-3xl overflow-auto rounded-xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-white px-6 py-4">
+              <h2 className="text-lg font-semibold text-slate-900">Pratinjau Surat</h2>
+              <button type="button" onClick={() => setShowPreviewModal(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="p-6">
+              <StudentLetterPreview
+                nomor={values?.nomorSurat ?? values?.nomor ?? "-"}
+                applicant={{
+                  name: values?.namaLengkap ?? values?.nama ?? "-",
+                  nim: values?.nim ?? "-",
+                  program: values?.programStudi ?? "-",
+                  birthPlace: values?.tempatLahir ?? "-",
+                  birthDate: formatTanggal(values?.tanggalLahir),
+                  address: values?.alamat ?? "-",
+                  semester: semesterLabel,
+                }}
+                academicYear={academicYear}
+                keperluan={values?.keperluan ?? "-"}
+                signatureImage={signature}
+                signatureDate={signatureDate ?? undefined}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

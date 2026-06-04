@@ -1,3 +1,8 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import QRCode from "qrcode";
+
 type StudentLetterPreviewProps = {
   nomor?: string;
   applicant: {
@@ -13,6 +18,8 @@ type StudentLetterPreviewProps = {
   keperluan: string;
   signatureDate?: string;
   signatureImage?: string | null;
+  verificationUrl?: string | null;
+  qrDataUrl?: string | null;
 };
 
 export function StudentLetterPreview({
@@ -22,7 +29,21 @@ export function StudentLetterPreview({
   keperluan,
   signatureDate,
   signatureImage,
+  verificationUrl,
+  qrDataUrl: qrProp,
 }: StudentLetterPreviewProps) {
+  const [asyncQrDataUrl, setAsyncQrDataUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (qrProp !== undefined || !verificationUrl) {
+      setAsyncQrDataUrl(null);
+      return;
+    }
+    QRCode.toDataURL(verificationUrl, { width: 64, margin: 1 }).then(setAsyncQrDataUrl).catch(() => setAsyncQrDataUrl(null));
+  }, [verificationUrl, qrProp]);
+
+  // Use pre-generated QR directly (sync) — no state round-trip needed
+  const qrDataUrl = qrProp !== undefined ? qrProp : asyncQrDataUrl;
   const hasValue = (value: string) => value.trim().length > 0;
   const spellNumberId = (value: number) => {
     const mapping: Record<number, string> = {
@@ -197,7 +218,15 @@ export function StudentLetterPreview({
       </div>
 
       {/* TTD */}
-      <div className="mt-8 flex justify-end">
+      <div className="mt-8 flex justify-between items-end">
+        {qrDataUrl ? (
+          <div className="flex flex-col items-center gap-0.5">
+            <img src={qrDataUrl} alt="QR Verifikasi" className="w-14 h-14" />
+            <span className="text-[6pt] text-center text-gray-400 leading-tight">Scan untuk<br />verifikasi keaslian</span>
+          </div>
+        ) : (
+          <div className="w-14" />
+        )}
         <div className="w-72 pl-20 text-[11pt]">
           <div className="text-left">{signatureLine}</div>
           <div className="mt-1 text-left">a.n. Dekan,</div>
@@ -206,7 +235,7 @@ export function StudentLetterPreview({
 
           <div className="mt-1">
             {signatureImage ? (
-              <div className="h-28 w-full overflow-hidden">
+              <div className="h-28 w-full overflow-hidden" data-sig-area="">
                 <img
                   src={signatureImage}
                   alt="Tanda tangan"
@@ -214,7 +243,7 @@ export function StudentLetterPreview({
                 />
               </div>
             ) : (
-              <div className="h-28" />
+              <div className="h-28" data-sig-area="" />
             )}
           </div>
 

@@ -1,12 +1,12 @@
 // mahasiswa.service.ts
 
-import { Prisma, type Mahasiswa } from "@backend/db/index.ts";
+import { Prisma, type Mahasiswa } from "@backend/db/index";
 import type {
 	MahasiswaDelegate,
 	MahasiswaInclude,
 	MahasiswaUncheckedCreateInput,
 	MahasiswaUncheckedUpdateInput,
-} from "@backend/generated/prisma/models.ts";
+} from "@backend/generated/prisma/models";
 import { CRUD } from "./__basicCRUD.ts";
 
 export abstract class MahasiswaService extends CRUD<
