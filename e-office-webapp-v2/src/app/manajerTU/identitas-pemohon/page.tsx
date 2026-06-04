@@ -10,22 +10,46 @@ import {
   FileSignature,
   User,
   FileText,
+  X,
 } from "lucide-react";
 
 import RevisiModal from "@/components/manajerTU/revisi";
 import TolakModal from "@/components/manajerTU/tolak";
+import { StudentLetterPreview } from "@/components/letter/StudentLetterPreview";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
+
+const parseEntryYear = (value?: string | number | null) => {
+  if (value == null) return null;
+  const t = String(value).trim();
+  return /^\d{4}$/.test(t) ? Number(t) : null;
+};
+const getSemesterNumber = (entryYear: number | null, date: Date) => {
+  if (!entryYear) return null;
+  const diff = date.getFullYear() - entryYear;
+  if (diff < 0) return null;
+  const raw = diff * 2 + (date.getMonth() + 1 <= 6 ? 2 : 1);
+  return Math.min(Math.max(raw, 1), 14);
+};
+const spellNumberId = (v: number) => {
+  const m: Record<number, string> = { 1:"Satu",2:"Dua",3:"Tiga",4:"Empat",5:"Lima",6:"Enam",7:"Tujuh",8:"Delapan",9:"Sembilan",10:"Sepuluh",11:"Sebelas",12:"Dua Belas",13:"Tiga Belas",14:"Empat Belas" };
+  return m[v] ?? `${v}`;
+};
+const getAcademicYearStart = (date: Date) => date.getMonth() + 1 <= 6 ? date.getFullYear() - 1 : date.getFullYear();
 
 type LetterValues = {
   nama?: string;
   namaLengkap?: string;
   nim?: string;
   programStudi?: string;
+  tempatLahir?: string;
+  tanggalLahir?: string;
   alamat?: string;
   semester?: string;
   tahunMulai?: string;
   tahunSelesai?: string;
+  tahunMasuk?: string;
+  angkatan?: string;
   role?: string;
   roleName?: string;
   lampiran?: unknown;
@@ -40,6 +64,8 @@ type LetterValues = {
   nomorSurat?: string;
   nomor?: string;
   sumber?: string;
+  signatureImage?: string | null;
+  signedAt?: string;
 };
 
 type LetterApi = {
@@ -57,6 +83,7 @@ type LetterApi = {
     role?: { name?: string } | null;
     roleName?: string | null;
     userRole?: { role?: { name?: string } }[];
+    mahasiswa?: { tahunMasuk?: string | number | null; angkatan?: string | number | null } | null;
   } | null;
   lampirans?: unknown;
   attachments?: unknown;
@@ -161,6 +188,7 @@ export default function IdentitasPemohonPage() {
   const searchParams = useSearchParams();
   const [showRevisiModal, setShowRevisiModal] = useState(false);
   const [showTolakModal, setShowTolakModal] = useState(false);
+  const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [letter, setLetter] = useState<LetterApi | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
@@ -201,31 +229,38 @@ export default function IdentitasPemohonPage() {
       }
       const data = (await response.json()) as HistoryApi[];
       const statusDot: Record<string, string> = {
-        PENDING: "bg-blue-500",
-        IN_PROGRESS: "bg-orange-500",
-        COMPLETED: "bg-green-500",
+        PENDING: "bg-blue-400",
+        IN_PROGRESS: "bg-orange-400",
+        COMPLETED: "bg-teal-500",
+        UPA_REVIEW: "bg-amber-500",
+        DONE: "bg-violet-500",
         REJECTED: "bg-red-500",
-        MANAGER_REJECTED: "bg-red-500",
+        MANAGER_REJECTED: "bg-rose-500",
       };
       const statusPill: Record<string, string> = {
         PENDING: "bg-blue-50 text-blue-700",
         IN_PROGRESS: "bg-orange-50 text-orange-700",
-        COMPLETED: "bg-green-50 text-green-700",
+        COMPLETED: "bg-teal-50 text-teal-700",
+        UPA_REVIEW: "bg-amber-50 text-amber-700",
+        DONE: "bg-violet-50 text-violet-700",
         REJECTED: "bg-red-50 text-red-700",
-        MANAGER_REJECTED: "bg-red-50 text-red-700",
+        MANAGER_REJECTED: "bg-rose-50 text-rose-700",
       };
       const toLabel = (status: string) => {
         if (status === "PENDING") return "Menunggu";
         if (status === "IN_PROGRESS") return "Revisi";
-        if (status === "COMPLETED") return "Selesai";
-        if (status === "REJECTED" || status === "MANAGER_REJECTED") return "Ditolak";
+        if (status === "COMPLETED") return "Disetujui Supervisor";
+        if (status === "UPA_REVIEW") return "Menunggu Penomoran";
+        if (status === "DONE") return "Selesai";
+        if (status === "REJECTED") return "Ditolak Supervisor";
+        if (status === "MANAGER_REJECTED") return "Ditolak";
         return status;
       };
       const toRole = (status: string) => {
         if (status === "PENDING") return "Mahasiswa";
-        if (status === "IN_PROGRESS") return "Mahasiswa";
-        if (status === "COMPLETED") return "Manajer TU";
-        if (status === "REJECTED" || status === "MANAGER_REJECTED") return "Manajer TU";
+        if (status === "IN_PROGRESS" || status === "COMPLETED" || status === "REJECTED") return "Supervisor Akademik";
+        if (status === "UPA_REVIEW" || status === "MANAGER_REJECTED") return "Manajer TU";
+        if (status === "DONE") return "UPA";
         return "Manajer TU";
       };
       const mapped = data.map((item) => ({
@@ -349,10 +384,14 @@ export default function IdentitasPemohonPage() {
     values?.nomorHp ??
     values?.nomorHP ??
     "-";
-  const headerSubtitle = `${letter?.letterType?.name ?? "Surat"} — ${nomorSurat}`;
+  const headerSubtitle = nomorSurat !== "-"
+    ? `${letter?.letterType?.name ?? "Surat"} — ${nomorSurat}`
+    : (letter?.letterType?.name ?? "Surat");
   const letterIdParam = letterId;
   const tujuanSaatIni =
-    letter?.status === "UPA_REVIEW"
+    letter?.status === "DONE"
+      ? "Mahasiswa"
+      : letter?.status === "UPA_REVIEW"
       ? "UPA"
       : letter?.status === "COMPLETED"
       ? "Manajer TU"
@@ -363,11 +402,28 @@ export default function IdentitasPemohonPage() {
       : letter?.status === "REJECTED" || letter?.status === "MANAGER_REJECTED"
       ? "Manajer TU"
       : "Manajer TU";
-  const tahunAkademik =
-    values?.tahunMulai && values?.tahunSelesai
-      ? `${values.tahunMulai} / ${values.tahunSelesai}`
-      : values?.tahunMulai ?? values?.tahunSelesai ?? "-";
+
   const canAct = letter?.status === "COMPLETED";
+
+  // --- Preview modal computed values ---
+  const previewDate = useMemo(() => new Date(), []);
+  const previewAyStart = getAcademicYearStart(previewDate);
+  const previewAcademicYear = values?.tahunMulai && values?.tahunSelesai
+    ? { start: values.tahunMulai, end: values.tahunSelesai }
+    : { start: `${previewAyStart}`, end: `${previewAyStart + 1}` };
+  const previewEntryYear = parseEntryYear(values?.tahunMasuk) ?? parseEntryYear(values?.angkatan) ?? parseEntryYear(letter?.createdBy?.mahasiswa?.tahunMasuk) ?? parseEntryYear(letter?.createdBy?.mahasiswa?.angkatan);
+  const previewSemesterNum = getSemesterNumber(previewEntryYear, previewDate);
+  const previewSemester = values?.semester
+    ? `${Number(values.semester)} (${spellNumberId(Number(values.semester))})`
+    : previewSemesterNum
+    ? `${previewSemesterNum} (${spellNumberId(previewSemesterNum)})`
+    : "-";
+  const formatDatePreview = (val?: string) => {
+    if (!val) return "-";
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return val;
+    return d.toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" });
+  };
 
   const lampiranList = useMemo(() => {
     const raw =
@@ -473,8 +529,8 @@ export default function IdentitasPemohonPage() {
               <InfoField label="No Surat" value={nomorSurat} />
               <InfoField label="Perihal" value={letter?.letterType?.name ?? "-"} />
               <InfoField label="Diterima" value={createdAtLabel} />
-              <InfoField label="Tahun Akademik" value={tahunAkademik} />
-              <InfoField label="Semester" value={values?.semester ?? "-"} />
+              <InfoField label="Tahun Akademik" value={`${previewAcademicYear.start} / ${previewAcademicYear.end}`} />
+              <InfoField label="Semester" value={previewSemester} />
               <InfoField label="Alamat" value={values?.alamat ?? "-"} full />
               <InfoField label="Keperluan" value={values?.keperluan ?? "-"} full />
             </InfoGrid>
@@ -508,13 +564,7 @@ export default function IdentitasPemohonPage() {
         <div className="space-y-6">
           <SideCard title="Pratinjau Surat" icon={<Eye className="w-5 h-5" />}>
             <button
-              onClick={() =>
-                router.push(
-                  letterIdParam
-                    ? `/manajerTU/pratinjau-surat?letterId=${letterIdParam}`
-                    : "/manajerTU/pratinjau-surat"
-                )
-              }
+              onClick={() => setShowPreviewModal(true)}
               className="w-full bg-green-600 hover:bg-green-700 text-white py-3 rounded-lg text-sm"
             >
               Buka Pratinjau
@@ -541,7 +591,7 @@ export default function IdentitasPemohonPage() {
                   onClick={() => setShowRevisiModal(true)}
                   className="w-full bg-orange-500 hover:bg-orange-600 text-white py-3 rounded-lg text-sm"
                 >
-                  Ajukan Revisi
+                  Revisi
                 </button>
 
                 <button
@@ -601,6 +651,37 @@ export default function IdentitasPemohonPage() {
         onClose={() => setShowTolakModal(false)}
         onSubmit={handleSubmitTolak}
       />
+
+      {showPreviewModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowPreviewModal(false)}>
+          <div className="relative max-h-[90vh] w-full max-w-3xl overflow-auto rounded-xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-white px-6 py-4">
+              <h2 className="text-lg font-semibold text-slate-900">Pratinjau Surat</h2>
+              <button type="button" onClick={() => setShowPreviewModal(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="p-6">
+              <StudentLetterPreview
+                nomor={values?.nomorSurat ?? values?.nomor ?? "-"}
+                applicant={{
+                  name: values?.namaLengkap ?? values?.nama ?? letter?.createdBy?.name ?? "-",
+                  nim: values?.nim ?? "-",
+                  program: values?.programStudi ?? "-",
+                  birthPlace: values?.tempatLahir ?? "-",
+                  birthDate: formatDatePreview(values?.tanggalLahir),
+                  address: values?.alamat ?? "-",
+                  semester: previewSemester,
+                }}
+                academicYear={previewAcademicYear}
+                keperluan={values?.keperluan ?? "-"}
+                signatureImage={values?.signatureImage ?? null}
+                signatureDate={values?.signedAt ? formatDatePreview(values.signedAt) : undefined}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

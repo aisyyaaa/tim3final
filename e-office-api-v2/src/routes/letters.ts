@@ -1,5 +1,5 @@
-import { authGuardPlugin, requireRole } from "@backend/middlewares/auth.ts";
-import { Prisma } from "@backend/db/index.ts";
+import { authGuardPlugin, requireRole } from "@backend/middlewares/auth";
+import { Prisma } from "@backend/db/index";
 import { Elysia, t } from "elysia";
 
 export default new Elysia()
@@ -62,6 +62,11 @@ export default new Elysia()
 					include: {
 						letterType: true,
 						createdBy: true,
+						history: {
+							orderBy: { createdAt: "desc" },
+							take: 1,
+							select: { createdAt: true },
+						},
 					},
 				});
 			}
@@ -492,6 +497,13 @@ export default new Elysia()
 			if (body.nomorSurat) {
 				values.nomorSurat = body.nomorSurat;
 			}
+			if (body.tanggalSurat) {
+				values.signedAt = body.tanggalSurat;
+			}
+
+			// Store verification token for QR authenticity proof (prefer client-provided to match preview)
+			const crypto = await import("crypto");
+			values.verificationToken = body.verificationToken ?? crypto.randomUUID();
 
 			const [history] = await Prisma.$transaction([
 				Prisma.letterHistory.create({
@@ -517,6 +529,8 @@ export default new Elysia()
 			body: t.Object({
 				action: t.Literal("NUMBER"),
 				nomorSurat: t.Optional(t.String()),
+				tanggalSurat: t.Optional(t.String()),
+				verificationToken: t.Optional(t.String()),
 				note: t.Optional(t.String()),
 			}),
 			...requireRole("upa"),

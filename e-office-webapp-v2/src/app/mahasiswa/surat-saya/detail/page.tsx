@@ -4,11 +4,13 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { FileText, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { StudentNavbar } from "@/components/student/StudentNavbar";
 import { StudentSidebar } from "@/components/student/StudentSidebar";
+import { StudentLetterPreview } from "@/components/letter/StudentLetterPreview";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 
@@ -40,6 +42,7 @@ type LetterApi = {
     nomorSurat?: string;
     signatureImage?: string | null;
     signedAt?: string;
+    verificationToken?: string | null;
   } & Record<string, unknown> | null;
   letterType?: {
     name: string;
@@ -48,6 +51,7 @@ type LetterApi = {
   createdBy?: {
     name?: string | null;
     email?: string | null;
+    mahasiswa?: { tahunMasuk?: string | null } | null;
   } | null;
 };
 
@@ -64,9 +68,9 @@ const statusLabel: Record<HistoryApi["status"], string> = {
 const statusDot: Record<HistoryApi["status"], string> = {
   PENDING: "bg-blue-400",
   IN_PROGRESS: "bg-orange-400",
-  COMPLETED: "bg-green-500",
-  UPA_REVIEW: "bg-indigo-500",
-  DONE: "bg-emerald-500",
+  COMPLETED: "bg-teal-500",
+  UPA_REVIEW: "bg-amber-500",
+  DONE: "bg-violet-500",
   MANAGER_REJECTED: "bg-rose-500",
   REJECTED: "bg-red-500",
 };
@@ -74,9 +78,9 @@ const statusDot: Record<HistoryApi["status"], string> = {
 const statusPill: Record<HistoryApi["status"], string> = {
   PENDING: "bg-blue-50 text-blue-700",
   IN_PROGRESS: "bg-orange-50 text-orange-700",
-  COMPLETED: "bg-green-50 text-green-700",
-  UPA_REVIEW: "bg-indigo-50 text-indigo-700",
-  DONE: "bg-emerald-50 text-emerald-700",
+  COMPLETED: "bg-teal-50 text-teal-700",
+  UPA_REVIEW: "bg-amber-50 text-amber-700",
+  DONE: "bg-violet-50 text-violet-700",
   MANAGER_REJECTED: "bg-rose-50 text-rose-700",
   REJECTED: "bg-red-50 text-red-700",
 };
@@ -116,6 +120,26 @@ const readValue = (values: Record<string, unknown> | null | undefined, key: stri
   return typeof value === "string" && value.trim().length > 0 ? value : undefined;
 };
 
+const parseEntryYear = (value?: string | null) => {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return /^\d{4}$/.test(trimmed) ? Number(trimmed) : null;
+};
+
+const getSemesterNumber = (entryYear: number | null, date: Date) => {
+  if (!entryYear) return null;
+  const diffYears = date.getFullYear() - entryYear;
+  if (diffYears < 0) return null;
+  const month = date.getMonth() + 1;
+  const raw = month <= 6 ? diffYears * 2 : diffYears * 2 + 1;
+  return raw < 1 ? null : Math.min(raw, 14);
+};
+
+const spellNumberId = (n: number) => {
+  const map: Record<number, string> = { 1:"Satu",2:"Dua",3:"Tiga",4:"Empat",5:"Lima",6:"Enam",7:"Tujuh",8:"Delapan",9:"Sembilan",10:"Sepuluh",11:"Sebelas",12:"Dua Belas",13:"Tiga Belas",14:"Empat Belas" };
+  return map[n] ?? String(n);
+};
+
 type AttachmentItem = {
   id: string;
   name: string;
@@ -132,6 +156,7 @@ export default function SuratSayaDetailPage() {
   const router = useRouter();
   const letterId = searchParams?.get("letterId");
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [showPreview, setShowPreview] = useState(false);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [letter, setLetter] = useState<LetterApi | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -171,7 +196,7 @@ export default function SuratSayaDetailPage() {
             dotClass: statusDot[item.status],
             pillClass: statusPill[item.status],
           }));
-          setHistory(mapped.reverse());
+          setHistory(mapped);
         } else {
           setHistory([]);
         }
@@ -197,55 +222,37 @@ export default function SuratSayaDetailPage() {
   };
 
   const values = letter?.values ?? null;
-  const namaLengkap = readValue(values, "nama");
+  const namaLengkap = readValue(values, "namaLengkap") ?? readValue(values, "nama");
   const nim = readValue(values, "nim");
   const programStudi = readValue(values, "programStudi");
   const alamat = readValue(values, "alamat");
-  const semester = readValue(values, "semester");
+  const semesterStored = readValue(values, "semester");
   const keperluan = readValue(values, "keperluan");
-  const tahunMulai = readValue(values, "tahunMulai");
-  const tahunSelesai = readValue(values, "tahunSelesai");
   const tanggalLahir = readValue(values, "tanggalLahir");
+  const tempatLahir = readValue(values, "tempatLahir");
+  const tahunMasuk = readValue(values, "tahunMasuk") ?? letter?.createdBy?.mahasiswa?.tahunMasuk ?? null;
+  const nomorSurat = readValue(values, "nomorSurat");
+  const signedAt = readValue(values, "signedAt");
+  const verificationToken = values?.verificationToken ?? null;
+  const verificationUrl = verificationToken
+    ? (typeof window !== "undefined" ? window.location.origin : "") + `/verify?token=${verificationToken}`
+    : null;
+  const signatureImage = (values?.signatureImage as string | null) ?? null;
   const attachments = values?.attachments ?? [];
-  const mainAttachment =
-    attachments.find((item) => item.isMain) ?? attachments[0];
 
-  const renderAttachmentPreview = (attachment?: AttachmentItem) => {
-    if (!attachment?.url) {
-      return (
-        <div className="flex h-56 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-500">
-          Tidak ada lampiran
-        </div>
-      );
-    }
+  const referenceDate = letter?.createdAt ? new Date(letter.createdAt) : new Date();
+  const entryYear = parseEntryYear(tahunMasuk);
+  const computedSemesterNum = getSemesterNumber(entryYear, referenceDate);
+  const semesterLabel = semesterStored ?? (computedSemesterNum ? `${computedSemesterNum} (${spellNumberId(computedSemesterNum)})` : "-");
+  const academicYearStart = referenceDate.getMonth() + 1 <= 6 ? referenceDate.getFullYear() - 1 : referenceDate.getFullYear();
+  const academicYear = { start: String(academicYearStart), end: String(academicYearStart + 1) };
+  const formattedTanggalLahir = tanggalLahir
+    ? new Date(tanggalLahir).toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" })
+    : "-";
+  const signatureDate = signedAt
+    ? new Date(signedAt).toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" })
+    : undefined;
 
-    const isImage = attachment.type?.includes("image") || /\.(png|jpe?g)$/i.test(attachment.url);
-    const isPdf = attachment.type?.includes("pdf") || /\.pdf$/i.test(attachment.url);
-
-    if (isImage) {
-      return (
-        <div className="mt-3 overflow-hidden rounded-lg border border-slate-200">
-          <img src={attachment.url} alt={attachment.name} className="h-auto w-full object-cover" />
-        </div>
-      );
-    }
-
-    if (isPdf) {
-      return (
-        <div className="mt-3 overflow-hidden rounded-lg border border-slate-200">
-          <iframe title={attachment.name} src={attachment.url} className="h-72 w-full" />
-        </div>
-      );
-    }
-
-    return (
-      <div className="mt-3 rounded-lg border border-slate-200 p-3 text-sm text-slate-600">
-        <a href={attachment.url} target="_blank" rel="noreferrer" className="text-[#0A77C8] underline">
-          Buka lampiran
-        </a>
-      </div>
-    );
-  };
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F5F7FA]">
@@ -287,8 +294,8 @@ export default function SuratSayaDetailPage() {
                         : "2024-10-26"
                     }
                   />
-                  <InfoRow label="Tahun Akademik" value={`${tahunMulai ?? "2024"} / ${tahunSelesai ?? "2025"}`} />
-                  <InfoRow label="Semester" value={semester ?? "4 (Empat)"} />
+                  <InfoRow label="Tahun Akademik" value={`${academicYear.start} / ${academicYear.end}`} />
+                  <InfoRow label="Semester" value={semesterLabel} />
                   <InfoRow label="Alamat" value={alamat ?? "Semarang, Jawa Tengah"} />
                   <InfoRow
                     label="Keperluan"
@@ -299,13 +306,43 @@ export default function SuratSayaDetailPage() {
               </section>
 
               <SectionCard title="Lampiran">
-                {mainAttachment ? (
-                  <>
-                    <div className="text-sm font-semibold text-slate-900">{mainAttachment.name}</div>
-                    {renderAttachmentPreview(mainAttachment)}
-                  </>
-                ) : (
+                {attachments.length === 0 ? (
                   <div className="text-sm text-slate-500">Belum ada lampiran.</div>
+                ) : (
+                  <div className="space-y-4">
+                    {attachments.map((item) => {
+                      const isImage = item.type?.includes("image") || /\.(png|jpe?g)$/i.test(item.url ?? "");
+                      const isPdf = item.type?.includes("pdf") || /\.pdf$/i.test(item.url ?? "");
+                      const badgeColor = isImage ? "bg-blue-100 text-blue-600" : "bg-red-100 text-red-600";
+                      return (
+                        <div key={item.id} className="space-y-2">
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 shadow-sm hover:bg-gray-100"
+                          >
+                            <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${badgeColor}`}>
+                              <FileText size={18} />
+                            </div>
+                            <div className="flex flex-1 flex-col text-sm">
+                              <span className="font-semibold text-gray-900">{item.name}</span>
+                              {item.size && <span className="text-xs text-gray-500">{item.size}</span>}
+                            </div>
+                          </a>
+                          {isImage ? (
+                            <div className="overflow-hidden rounded-lg border border-slate-200">
+                              <img src={item.url} alt={item.name} className="h-auto w-full object-cover" />
+                            </div>
+                          ) : isPdf ? (
+                            <div className="overflow-hidden rounded-lg border border-slate-200">
+                              <iframe title={item.name} src={item.url} className="h-72 w-full" />
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </SectionCard>
             </section>
@@ -314,10 +351,8 @@ export default function SuratSayaDetailPage() {
               <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <h3 className="text-sm font-semibold text-slate-900">Aksi</h3>
                 <div className="mt-3 space-y-2">
-                  <Button className="w-full bg-green-600 hover:bg-green-700" asChild>
-                    <Link href={letterId ? `/mahasiswa/pratinjau-surat?letterId=${letterId}` : "/mahasiswa/pratinjau-surat"}>
-                      Preview
-                    </Link>
+                  <Button className="w-full bg-green-600 hover:bg-green-700" onClick={() => setShowPreview(true)}>
+                    Preview
                   </Button>
                   <Button
                     className="w-full bg-[#0A77C8] hover:bg-[#085ea0]"
@@ -383,24 +418,74 @@ export default function SuratSayaDetailPage() {
 
           <footer className="mt-6 flex items-center justify-between text-xs text-slate-500">
             <span>© 2025 UPTI FSM UNDIP. All Rights Reserved.</span>
-            <a className="font-semibold text-[#0A77C8]" href="#">
+            <a className="font-semibold text-[#0A77C8]" href="mailto:support@fsm.undip.ac.id">
               Support
             </a>
           </footer>
         </main>
       </div>
+
+      {showPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setShowPreview(false)}
+        >
+          <div
+            className="relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
+              <h2 className="text-base font-semibold text-gray-900">Preview Surat</h2>
+              <button
+                type="button"
+                onClick={() => setShowPreview(false)}
+                className="rounded-full p-1 text-gray-500 transition hover:bg-gray-100"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="overflow-auto p-6">
+              <StudentLetterPreview
+                nomor={nomorSurat ?? ".../UN7.F8.4/AK/2025/..."}
+                applicant={{
+                  name: namaLengkap ?? letter?.createdBy?.name ?? "-",
+                  nim: nim ?? "-",
+                  program: programStudi ?? "-",
+                  birthPlace: tempatLahir ?? "-",
+                  birthDate: formattedTanggalLahir,
+                  address: alamat ?? "-",
+                  semester: semesterLabel,
+                }}
+                academicYear={academicYear}
+                keperluan={keperluan ?? ""}
+                signatureDate={signatureDate}
+                signatureImage={signatureImage}
+                verificationUrl={verificationUrl}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(true);
   return (
     <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold text-gray-900">{title}</h2>
-        <button className="text-xs text-slate-500">▼</button>
+        <button
+          type="button"
+          className="text-xs text-slate-500 transition-transform"
+          style={{ transform: open ? "rotate(0deg)" : "rotate(-90deg)" }}
+          onClick={() => setOpen((v) => !v)}
+        >
+          ▼
+        </button>
       </div>
-      <div className="mt-4">{children}</div>
+      {open && <div className="mt-4">{children}</div>}
     </section>
   );
 }

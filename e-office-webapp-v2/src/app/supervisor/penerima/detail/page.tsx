@@ -1,20 +1,21 @@
 "use client";
 export const dynamic = "force-dynamic";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { FileText, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { StudentNavbar } from "@/components/student/StudentNavbar";
 import { SupervisorSidebar } from "@/components/supervisor/SupervisorSidebar";
 import { useUiPreferences } from "@/components/common/useUiPreferences";
+import { StudentLetterPreview } from "@/components/letter/StudentLetterPreview";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 type HistoryApi = {
   id: string;
-  status: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "REJECTED";
+  status: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "REJECTED" | "MANAGER_REJECTED" | "UPA_REVIEW" | "DONE";
   note?: string | null;
   createdAt: string;
   actor?: {
@@ -31,11 +32,21 @@ type HistoryItem = {
   pillClass: string;
 };
 
+type AttachmentItem = {
+  id: string;
+  name: string;
+  url: string;
+  type?: string;
+  typeLabel?: string;
+  isMain?: boolean;
+  size?: string;
+};
+
 type LetterApi = {
   id: string;
-  status: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "REJECTED";
+  status: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "REJECTED" | "MANAGER_REJECTED" | "UPA_REVIEW" | "DONE";
   createdAt: string;
-  values?: Record<string, unknown> | null;
+  values?: Record<string, unknown> & { attachments?: AttachmentItem[] } | null;
   letterType?: {
     name: string;
     description?: string | null;
@@ -54,15 +65,21 @@ type LetterApi = {
 const statusDot: Record<HistoryApi["status"], string> = {
   PENDING: "bg-blue-400",
   IN_PROGRESS: "bg-orange-400",
-  COMPLETED: "bg-green-500",
+  COMPLETED: "bg-teal-500",
   REJECTED: "bg-red-500",
+  MANAGER_REJECTED: "bg-rose-500",
+  UPA_REVIEW: "bg-amber-500",
+  DONE: "bg-violet-500",
 };
 
 const statusPill: Record<HistoryApi["status"], string> = {
   PENDING: "bg-blue-50 text-blue-700",
   IN_PROGRESS: "bg-orange-50 text-orange-700",
-  COMPLETED: "bg-green-50 text-green-700",
+  COMPLETED: "bg-teal-50 text-teal-700",
   REJECTED: "bg-red-50 text-red-700",
+  MANAGER_REJECTED: "bg-rose-50 text-rose-700",
+  UPA_REVIEW: "bg-amber-50 text-amber-700",
+  DONE: "bg-violet-50 text-violet-700",
 };
 
 const readValue = (values: Record<string, unknown> | null | undefined, key: string) => {
@@ -134,6 +151,7 @@ const spellNumberId = (value: number) => {
 
 export default function SupervisorDetailSurat() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [showPreview, setShowPreview] = useState(false);
   const searchParams = useSearchParams();
   const [showReject, setShowReject] = useState(false);
   const [rejectNote, setRejectNote] = useState("");
@@ -149,13 +167,18 @@ export default function SupervisorDetailSurat() {
     if (status === "PENDING") return t("pendingStatus");
     if (status === "IN_PROGRESS") return t("revisionStatus");
     if (status === "COMPLETED") return t("completedStatus");
-    return t("rejectedStatus");
+    if (status === "REJECTED") return t("rejectedStatus");
+    if (status === "MANAGER_REJECTED") return "Ditolak oleh Manajer TU";
+    if (status === "UPA_REVIEW") return "Menunggu Penomoran";
+    if (status === "DONE") return "Selesai";
+    return status;
   };
 
   const getRoleLabel = (status: HistoryApi["status"]) => {
-    if (status === "PENDING") {
-      return t("studentRole");
-    }
+    if (status === "PENDING") return t("studentRole");
+    if (status === "IN_PROGRESS" || status === "COMPLETED" || status === "REJECTED") return t("supervisorRole");
+    if (status === "UPA_REVIEW" || status === "MANAGER_REJECTED") return "Manajer TU";
+    if (status === "DONE") return "UPA";
     return t("supervisorRole");
   };
 
@@ -206,7 +229,7 @@ export default function SupervisorDetailSurat() {
           dotClass: statusDot[item.status],
           pillClass: statusPill[item.status],
         }));
-        setHistory(mapped.reverse());
+        setHistory(mapped);
       } else {
         setHistory([]);
       }
@@ -249,11 +272,15 @@ export default function SupervisorDetailSurat() {
   const noHp =
     readValueFrom(values, ["noHp", "noHP", "nomorHp", "nomorHP", "phone", "telepon", "telp"]) ?? "-";
   const tujuanSaatIni =
-    letter?.status === "COMPLETED"
+    letter?.status === "DONE"
+      ? t("studentRole")
+      : letter?.status === "UPA_REVIEW"
+      ? t("upaRole")
+      : letter?.status === "COMPLETED"
       ? t("managerRole")
       : letter?.status === "IN_PROGRESS"
       ? t("studentRole")
-      : letter?.status === "REJECTED"
+      : letter?.status === "REJECTED" || letter?.status === "MANAGER_REJECTED"
       ? t("supervisorRole")
       : letter?.status === "PENDING"
       ? t("supervisorRole")
@@ -355,16 +382,55 @@ export default function SupervisorDetailSurat() {
               </CardSection>
 
               <CardSection title={t("attachment")}>
-                <div className="text-sm text-slate-500">{t("noAttachment")}</div>
+                {(() => {
+                  const attachments = (letter?.values?.attachments ?? []) as AttachmentItem[];
+                  if (attachments.length === 0) {
+                    return <div className="text-sm text-slate-500">{t("noAttachment")}</div>;
+                  }
+                  return (
+                    <div className="space-y-4">
+                      {attachments.map((item) => {
+                        const isImage = item.type?.includes("image") || /\.(png|jpe?g)$/i.test(item.url ?? "");
+                        const isPdf = item.type?.includes("pdf") || /\.pdf$/i.test(item.url ?? "");
+                        const badgeColor = isImage ? "bg-blue-100 text-blue-600" : "bg-red-100 text-red-600";
+                        return (
+                          <div key={item.id} className="space-y-2">
+                            <a
+                              href={item.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 shadow-sm hover:bg-gray-100"
+                            >
+                              <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${badgeColor}`}>
+                                <FileText size={18} />
+                              </div>
+                              <div className="flex flex-1 flex-col text-sm">
+                                <span className="font-semibold text-gray-900">{item.name}</span>
+                                {item.size && <span className="text-xs text-gray-500">{item.size}</span>}
+                              </div>
+                            </a>
+                            {isImage ? (
+                              <div className="overflow-hidden rounded-lg border border-slate-200">
+                                <img src={item.url} alt={item.name} className="h-auto w-full object-cover" />
+                              </div>
+                            ) : isPdf ? (
+                              <div className="overflow-hidden rounded-lg border border-slate-200">
+                                <iframe title={item.name} src={item.url} className="h-72 w-full" />
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </CardSection>
             </section>
 
             <section className="space-y-4">
               <CardSection title={t("previewLetter")}>
-                <Button className="w-full bg-green-600 hover:bg-green-700" asChild>
-                  <Link href={letter ? `/supervisor/pratinjau-surat?letterId=${letter.id}` : "/supervisor/pratinjau-surat"}>
-                    {t("openPreview")}
-                  </Link>
+                <Button className="w-full bg-green-600 hover:bg-green-700" onClick={() => setShowPreview(true)}>
+                  {t("openPreview")}
                 </Button>
               </CardSection>
 
@@ -379,13 +445,6 @@ export default function SupervisorDetailSurat() {
                       {t("approve")}
                     </Button>
                     <Button
-                      className="w-full bg-orange-500 hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60"
-                      onClick={() => setShowRevision(true)}
-                      disabled={isActionLocked}
-                    >
-                      {t("revise")}
-                    </Button>
-                    <Button
                       className="w-full bg-blue-600 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                       onClick={() => {
                         if (letter?.id) {
@@ -394,7 +453,14 @@ export default function SupervisorDetailSurat() {
                       }}
                       disabled={isActionLocked}
                     >
-                      Revisi Supervisor
+                      Edit Surat
+                    </Button>
+                    <Button
+                      className="w-full bg-orange-500 hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60"
+                      onClick={() => setShowRevision(true)}
+                      disabled={isActionLocked}
+                    >
+                      {t("revise")}
                     </Button>
                     <Button
                       className="w-full bg-red-600 hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
@@ -532,6 +598,57 @@ export default function SupervisorDetailSurat() {
               >
                 {t("sendRejection")}
               </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setShowPreview(false)}
+        >
+          <div
+            className="relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
+              <h2 className="text-base font-semibold text-gray-900">{t("previewLetter")}</h2>
+              <button
+                type="button"
+                onClick={() => setShowPreview(false)}
+                className="rounded-full p-1 text-gray-500 transition hover:bg-gray-100"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="overflow-auto p-6">
+              <StudentLetterPreview
+                nomor={readValueFrom(values, ["nomorSurat", "nomor"]) ?? ".../UN7.F8.4/AK/2025/..."}
+                applicant={{
+                  name: namaLengkap ?? letter?.createdBy?.name ?? "-",
+                  nim: nim ?? "-",
+                  program: programStudi ?? "-",
+                  birthPlace: readValue(values, "tempatLahir") ?? "-",
+                  birthDate: (() => {
+                    const v = readValue(values, "tanggalLahir");
+                    if (!v) return "-";
+                    const d = new Date(v);
+                    return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" });
+                  })(),
+                  address: alamat ?? "-",
+                  semester: semesterLabel,
+                }}
+                academicYear={{ start: String(academicYearStart), end: String(academicYearStart + 1) }}
+                keperluan={keperluan ?? ""}
+                signatureDate={(() => {
+                  const v = readValue(values, "signedAt");
+                  if (!v) return undefined;
+                  const d = new Date(v);
+                  return Number.isNaN(d.getTime()) ? undefined : d.toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" });
+                })()}
+                signatureImage={(values?.signatureImage as string | null) ?? null}
+              />
             </div>
           </div>
         </div>

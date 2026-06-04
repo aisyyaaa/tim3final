@@ -98,7 +98,52 @@ export default function DashboardPage() {
 
   const chartData = useMemo(() => {
     const summary = data?.statusSummary ?? [];
-    return summary.length ? summary : [];
+    if (!summary.length) return [];
+    const countByStatus = Object.fromEntries(summary.map((s) => [s.status, s.count]));
+    return [
+      {
+        status: "PENDING",
+        label: "Di Supervisor",
+        sublabel: "Menunggu review",
+        count: countByStatus["PENDING"] ?? 0,
+        color: "bg-blue-500",
+      },
+      {
+        status: "IN_PROGRESS",
+        label: "Di Mahasiswa",
+        sublabel: "Sedang revisi",
+        count: countByStatus["IN_PROGRESS"] ?? 0,
+        color: "bg-orange-400",
+      },
+      {
+        status: "COMPLETED",
+        label: "Di Manajer TU",
+        sublabel: "Menunggu TTD",
+        count: countByStatus["COMPLETED"] ?? 0,
+        color: "bg-teal-500",
+      },
+      {
+        status: "UPA_REVIEW",
+        label: "Di UPA",
+        sublabel: "Menunggu nomor",
+        count: countByStatus["UPA_REVIEW"] ?? 0,
+        color: "bg-amber-400",
+      },
+      {
+        status: "DONE",
+        label: "Selesai",
+        sublabel: "Sudah diterima",
+        count: countByStatus["DONE"] ?? 0,
+        color: "bg-green-500",
+      },
+      {
+        status: "REJECTED",
+        label: "Ditolak",
+        sublabel: "Spv / Manajer TU",
+        count: (countByStatus["REJECTED"] ?? 0) + (countByStatus["MANAGER_REJECTED"] ?? 0),
+        color: "bg-red-500",
+      },
+    ];
   }, [data]);
 
   return (
@@ -161,25 +206,26 @@ export default function DashboardPage() {
             <CardTitle className="text-base font-semibold">Grafik Penggunaan Sistem</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="h-48 flex items-end justify-around px-2 border-b border-l border-gray-200 relative">
-              <div className="absolute bottom-0 left-0 right-0 flex justify-around text-xs text-gray-500 -mb-6">
-                {chartData.map((item) => (
-                  <span key={item.status}>{item.label}</span>
-                ))}
+            {chartData.length === 0 ? (
+              <div className="h-48 flex items-center justify-center text-sm text-gray-400">
+                {isLoading ? "Memuat data..." : "Belum ada data"}
               </div>
-              {chartData.map((item) => {
-                const maxValue = Math.max(1, ...chartData.map((entry) => entry.count));
-                const height = (item.count / maxValue) * 100;
-                return (
-                  <div key={item.status} className="flex flex-col items-center">
-                    <div
-                      style={{ height: `${Math.max(10, height)}%` }}
-                      className="w-8 bg-blue-500 rounded-t-md"
-                    ></div>
-                  </div>
-                );
-              })}
-            </div>
+            ) : (
+              <div className="flex items-end justify-around gap-1 border-b border-l border-gray-200 px-2" style={{ height: "192px" }}>
+                {chartData.map((item) => {
+                  const maxValue = Math.max(1, ...chartData.map((e) => e.count));
+                  const heightPx = Math.max(6, (item.count / maxValue) * 150);
+                  return (
+                    <div key={item.status} className="flex flex-col items-center gap-1">
+                      <span className="text-xs font-bold text-gray-700">{item.count}</span>
+                      <div className={`w-10 rounded-t-md ${item.color}`} style={{ height: `${heightPx}px` }} />
+                      <span className="text-[10px] font-semibold text-gray-700 text-center leading-tight w-16">{item.label}</span>
+                      <span className="text-[9px] text-gray-400 text-center leading-tight w-16">{item.sublabel}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -188,13 +234,24 @@ export default function DashboardPage() {
             <CardTitle className="text-base font-semibold">Ringkasan Status Surat</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              {chartData.map((status) => (
-                <div key={status.status} className="flex items-center justify-between">
-                  <span className="text-sm text-gray-600">{status.label}</span>
-                  <span className="text-sm font-medium text-gray-900">{status.count}</span>
-                </div>
-              ))}
+            <div className="space-y-3">
+              {chartData.length === 0 ? (
+                <p className="text-sm text-gray-400">{isLoading ? "Memuat..." : "Belum ada data"}</p>
+              ) : chartData.map((item) => {
+                const maxValue = Math.max(1, ...chartData.map((e) => e.count));
+                return (
+                  <div key={item.status} className="flex items-center gap-3 text-xs">
+                    <div className="w-28 shrink-0">
+                      <div className="font-semibold text-gray-700">{item.label}</div>
+                      <div className="text-[10px] text-gray-400">{item.sublabel}</div>
+                    </div>
+                    <div className="flex-1 rounded-full bg-gray-200">
+                      <div className={`h-2 rounded-full ${item.color}`} style={{ width: `${Math.max(4, (item.count / maxValue) * 100)}%` }} />
+                    </div>
+                    <span className="w-8 text-right font-bold text-gray-700">{item.count}</span>
+                  </div>
+                );
+              })}
             </div>
           </CardContent>
         </Card>

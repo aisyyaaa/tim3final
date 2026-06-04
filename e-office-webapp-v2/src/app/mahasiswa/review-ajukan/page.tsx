@@ -1,8 +1,9 @@
 "use client";
 export const dynamic = "force-dynamic";
 
-import { CheckCircle, ChevronDown } from "lucide-react";
+import { CheckCircle, ChevronDown, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { StudentLetterPreview } from "@/components/letter/StudentLetterPreview";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
@@ -31,7 +32,28 @@ type DraftData = {
   alamat?: string;
   jenisSurat?: string;
   keperluan?: string;
+  tahunMasuk?: string;
   attachments?: AttachmentItem[];
+};
+
+const parseEntryYear = (value?: string | null) => {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return /^\d{4}$/.test(trimmed) ? Number(trimmed) : null;
+};
+
+const getSemesterNumber = (entryYear: number | null, date: Date) => {
+  if (!entryYear) return null;
+  const diffYears = date.getFullYear() - entryYear;
+  if (diffYears < 0) return null;
+  const month = date.getMonth() + 1;
+  const raw = month <= 6 ? diffYears * 2 + 2 : diffYears * 2 + 1;
+  return raw < 1 ? null : Math.min(raw, 14);
+};
+
+const spellNumberId = (n: number) => {
+  const map: Record<number, string> = { 1:"Satu",2:"Dua",3:"Tiga",4:"Empat",5:"Lima",6:"Enam",7:"Tujuh",8:"Delapan",9:"Sembilan",10:"Sepuluh",11:"Sebelas",12:"Dua Belas",13:"Tiga Belas",14:"Empat Belas" };
+  return map[n] ?? String(n);
 };
 
 type AttachmentItem = {
@@ -52,6 +74,7 @@ export default function ReviewAjukanPage() {
   const pathname = usePathname();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
   const [draft, setDraft] = useState<DraftData | null>(null);
   const [originalLetter, setOriginalLetter] = useState<DraftData | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -222,6 +245,10 @@ export default function ReviewAjukanPage() {
       alert(isRevision ? "Ubah data terlebih dahulu sebelum mengajukan revisi." : "Ubah data terlebih dahulu sebelum mengajukan ulang.");
       return;
     }
+    if (attachments.length === 0) {
+      alert("Harap unggah minimal 1 lampiran utama sebelum mengajukan surat.");
+      return;
+    }
     setIsSubmitting(true);
     try {
       if (isRevision && letterId) {
@@ -385,14 +412,18 @@ export default function ReviewAjukanPage() {
           </SimpleGrid>
         </Card>
 
-        <div className="rounded-2xl bg-green-50 p-4 text-sm text-green-700 ring-1 ring-green-100">
+        <div className={`rounded-2xl p-4 text-sm ring-1 ${attachments.length > 0 ? "bg-green-50 text-green-700 ring-green-100" : "bg-red-50 text-red-700 ring-red-100"}`}>
           <p className="flex items-start gap-2">
             <CheckCircle size={18} className="mt-0.5 text-green-600" />
             <span>Data diri lengkap</span>
           </p>
           <p className="mt-2 flex items-start gap-2">
-            <CheckCircle size={18} className="mt-0.5 text-green-600" />
-            <span>Lampiran utama ada</span>
+            {attachments.length > 0 ? (
+              <CheckCircle size={18} className="mt-0.5 text-green-600" />
+            ) : (
+              <X size={18} className="mt-0.5 text-red-500" />
+            )}
+            <span>{attachments.length > 0 ? "Lampiran utama ada" : "Lampiran utama belum diunggah"}</span>
           </p>
         </div>
 
@@ -427,6 +458,7 @@ export default function ReviewAjukanPage() {
             <button
               type="button"
               className="rounded-full border border-gray-300 px-5 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-100"
+              onClick={() => setShowPreview(true)}
             >
               Preview Surat
             </button>
@@ -443,7 +475,7 @@ export default function ReviewAjukanPage() {
             <button
               type="button"
               onClick={handleSubmitLetter}
-              disabled={!draftId || isSubmitting || ((isRevision || isResubmit) && !hasChanges)}
+              disabled={!draftId || isSubmitting || ((isRevision || isResubmit) && !hasChanges) || attachments.length === 0}
               className="rounded-full bg-[#0A77C8] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#085ea0] disabled:cursor-not-allowed disabled:bg-slate-300"
             >
               {isRevision ? "Ajukan Revisi" : "Ajukan Surat"}
@@ -451,6 +483,59 @@ export default function ReviewAjukanPage() {
           </div>
         </div>
       </main>
+
+      {showPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setShowPreview(false)}
+        >
+          <div
+            className="relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
+              <h2 className="text-base font-semibold text-gray-900">Preview Surat</h2>
+              <button
+                type="button"
+                onClick={() => setShowPreview(false)}
+                className="rounded-full p-1 text-gray-500 transition hover:bg-gray-100"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="overflow-auto p-6">
+              <StudentLetterPreview
+                nomor=".../UN7.F8.4/AK/2025/..."
+                applicant={{
+                  name: draft?.namaLengkap ?? "-",
+                  nim: draft?.nim ?? "-",
+                  program: draft?.programStudi ?? "-",
+                  birthPlace: draft?.tempatLahir ?? "-",
+                  birthDate: draft?.tanggalLahir
+                    ? new Date(draft.tanggalLahir).toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" })
+                    : "-",
+                  address: draft?.alamat ?? "-",
+                  semester: (() => {
+                    const now = new Date();
+                    const entryYear = parseEntryYear(draft?.tahunMasuk);
+                    const n = getSemesterNumber(entryYear, now);
+                    return n ? `${n} (${spellNumberId(n)})` : "-";
+                  })(),
+                }}
+                academicYear={(() => {
+                  const now = new Date();
+                  const year = now.getFullYear();
+                  const month = now.getMonth() + 1;
+                  return month <= 6
+                    ? { start: String(year - 1), end: String(year) }
+                    : { start: String(year), end: String(year + 1) };
+                })()}
+                keperluan={draft?.keperluan ?? ""}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

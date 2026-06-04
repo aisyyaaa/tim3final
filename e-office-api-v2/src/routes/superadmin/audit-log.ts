@@ -1,5 +1,5 @@
-import { authGuardPlugin, requireRole } from "@backend/middlewares/auth.ts";
-import { Prisma } from "@backend/db/index.ts";
+import { authGuardPlugin, requireRole } from "@backend/middlewares/auth";
+import { Prisma } from "@backend/db/index";
 import { Elysia, t } from "elysia";
 
 const prettyRole = (roleName?: string | null) => {
@@ -19,8 +19,6 @@ export default new Elysia()
 			const statusList = query.status
 				? query.status.split(",").map((item) => item.trim()).filter(Boolean)
 				: [];
-			const ipSearch = query.ip?.trim();
-
 			const where: Record<string, unknown> = {};
 
 			if (statusList.length) {
@@ -43,17 +41,6 @@ export default new Elysia()
 					...(query.endDate ? { lte: new Date(query.endDate) } : {}),
 				};
 			}
-			if (ipSearch) {
-				where.actor = {
-					...((where.actor as Record<string, unknown>) ?? {}),
-					sessions: {
-						some: {
-							ipAddress: { contains: ipSearch },
-						},
-					},
-				};
-			}
-
 			const logs = await Prisma.letterHistory.findMany({
 				where,
 				orderBy: { createdAt: "desc" },
@@ -63,10 +50,6 @@ export default new Elysia()
 					actor: {
 						include: {
 							userRole: { include: { role: true } },
-							sessions: {
-								orderBy: { updatedAt: "desc" },
-								take: 1,
-							},
 						},
 					},
 					letterInstance: {
@@ -79,14 +62,12 @@ export default new Elysia()
 
 			const items = logs.map((log) => {
 				const roleName = log.actor?.userRole?.[0]?.role?.name;
-				const ipAddress = log.actor?.sessions?.[0]?.ipAddress ?? "-";
 				return {
 					id: log.id,
 					status: log.status,
 					note: log.note ?? "",
 					actorName: log.actor?.name ?? "-",
 					actorRole: prettyRole(roleName),
-					ipAddress,
 					letterType: log.letterInstance?.letterType?.name ?? "-",
 					createdAt: log.createdAt,
 				};
@@ -112,7 +93,6 @@ export default new Elysia()
 				status: t.Optional(t.String()),
 				startDate: t.Optional(t.String()),
 				endDate: t.Optional(t.String()),
-				ip: t.Optional(t.String()),
 			}),
 			...requireRole("superadmin"),
 		},

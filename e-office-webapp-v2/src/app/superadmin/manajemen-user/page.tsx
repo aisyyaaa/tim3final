@@ -147,7 +147,7 @@ export default function ManajemenUserPage() {
           name: user.name,
           email: user.email,
           role: prettyRole(user.userRole?.[0]?.role?.name),
-          status: user.deletedAt ? "Inactive" : "Active",
+          status: (user.deletedAt ? "Inactive" : "Active") as "Active" | "Inactive",
           nip: user.pegawai?.nip ?? undefined,
           nim: user.mahasiswa?.nim ?? undefined,
           lastActive: formatLastActive(user.updatedAt),
@@ -496,9 +496,13 @@ export default function ManajemenUserPage() {
                     <div className="text-xs text-gray-500">{user.nip ?? user.nim ?? "-"}</div>
                   </div>
                   <div className="col-span-3">
-                    <a href={`mailto:${user.email}`} className="text-sm text-blue-600 hover:underline">
-                      {user.email}
-                    </a>
+                    {user.status === "Inactive" ? (
+                      <span className="text-sm text-gray-400 italic">Deleted</span>
+                    ) : (
+                      <a href={`mailto:${user.email}`} className="text-sm text-blue-600 hover:underline">
+                        {user.email}
+                      </a>
+                    )}
                   </div>
                   <div className="col-span-2">
                     <span className="text-sm text-gray-700">{user.role}</span>
@@ -544,9 +548,13 @@ export default function ManajemenUserPage() {
                     )}
                   </div>
                   <div className="text-xs">
-                    <a href={`mailto:${user.email}`} className="text-blue-600 hover:underline">
-                      {user.email}
-                    </a>
+                    {user.status === "Inactive" ? (
+                      <span className="text-gray-400 italic">Deleted</span>
+                    ) : (
+                      <a href={`mailto:${user.email}`} className="text-blue-600 hover:underline">
+                        {user.email}
+                      </a>
+                    )}
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="text-xs text-gray-700">{user.role}</span>

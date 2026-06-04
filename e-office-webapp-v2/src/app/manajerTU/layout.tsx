@@ -12,23 +12,11 @@ export default function ManajerTULayout({
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* ===== NAVBAR ===== */}
+    <div className="min-h-screen bg-gray-50 flex flex-col">
       <ManajerNavbar onMenuClick={() => setSidebarOpen(!sidebarOpen)} />
-
-      {/* ===== SIDEBAR ===== */}
-      {sidebarOpen && <ManajerSidebar />}
-
-      {/* ===== PAGE WRAPPER ===== */}
-      <div
-        className={`
-          pt-16
-          transition-all duration-300
-          ${sidebarOpen ? "md:ml-64" : "ml-0"}
-        `}
-      >
-        {/* ===== MAIN CONTENT ===== */}
-        <main className="p-4 md:p-6">
+      <div className="flex flex-1 pt-16">
+        {sidebarOpen && <ManajerSidebar />}
+        <main className="flex-1 p-4 md:p-6">
           <div className="max-w-7xl mx-auto">
             {children}
           </div>

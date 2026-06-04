@@ -1,15 +1,15 @@
-import { authGuardPlugin, requireRole } from "@backend/middlewares/auth.ts";
-import { Prisma } from "@backend/db/index.ts";
+import { authGuardPlugin, requireRole } from "@backend/middlewares/auth";
+import { Prisma } from "@backend/db/index";
 import { Elysia } from "elysia";
 
 const STATUS_LABELS: Record<string, string> = {
-	PENDING: "Menunggu Verifikasi",
-	IN_PROGRESS: "Sedang Diproses",
-	COMPLETED: "Selesai",
-	UPA_REVIEW: "Review UPA",
+	PENDING: "Menunggu",
+	IN_PROGRESS: "Revisi",
+	COMPLETED: "Disetujui Supervisor",
+	UPA_REVIEW: "Menunggu UPA",
 	DONE: "Selesai",
-	MANAGER_REJECTED: "Ditolak",
-	REJECTED: "Ditolak",
+	MANAGER_REJECTED: "Ditolak Manajer",
+	REJECTED: "Ditolak Supervisor",
 };
 
 const prettyRole = (roleName?: string | null) => {

@@ -1,17 +1,16 @@
 "use client";
 export const dynamic = "force-dynamic";
 
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Eye, Search } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, Calendar, User } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
-const PAGE_SIZE = 5;
 
 type LetterStatus =
   | "PENDING"
@@ -26,421 +25,241 @@ type LetterApi = {
   id: string;
   status: LetterStatus;
   createdAt: string;
-  letterType?: {
-    name?: string;
-  } | null;
-  values?: {
-    sumber?: string;
-    nomorSurat?: string;
-  } | null;
-  createdBy?: {
-    name?: string | null;
-  } | null;
+  letterType?: { name?: string } | null;
+  values?: { keperluan?: string; programStudi?: string; sumber?: string } | null;
+  createdBy?: { name?: string | null } | null;
 };
 
 type LetterRow = {
   id: string;
-  sumber: string;
-  pengirim: string;
+  keperluan: string;
+  prodi: string;
+  pemohon: string;
   perihal: string;
   tanggal: string;
   tujuan: string;
   status: LetterStatus;
-  statusLabel: string;
   createdAt: string;
 };
 
+const statusLabel: Record<LetterStatus, string> = {
+  PENDING: "Menunggu",
+  IN_PROGRESS: "Revisi",
+  COMPLETED: "Disetujui",
+  UPA_REVIEW: "Menunggu Penomoran",
+  DONE: "Selesai",
+  REJECTED: "Ditolak",
+  MANAGER_REJECTED: "Ditolak Manajer",
+};
+
+const statusBadge: Record<LetterStatus, string> = {
+  PENDING: "text-blue-700",
+  IN_PROGRESS: "text-orange-700",
+  COMPLETED: "text-green-700",
+  UPA_REVIEW: "text-indigo-700",
+  DONE: "text-emerald-700",
+  REJECTED: "text-red-700",
+  MANAGER_REJECTED: "text-rose-700",
+};
+
+const tujuanLabel: Record<LetterStatus, string> = {
+  PENDING: "Supervisor Akademik",
+  IN_PROGRESS: "Mahasiswa",
+  COMPLETED: "Manajer TU",
+  UPA_REVIEW: "UPA",
+  DONE: "Mahasiswa",
+  MANAGER_REJECTED: "Mahasiswa",
+  REJECTED: "Mahasiswa",
+};
+
+
 export default function PenerimaPage() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const [rows, setRows] = useState<LetterRow[]>([]);
+  const [letters, setLetters] = useState<LetterRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState({
-    applicantName: "",
-    departemen: "",
-    senderOrg: "",
-    classification: "",
-    letterNature: "",
-    startDate: "",
-    endDate: "",
-  });
-  const isAllSurat = searchParams?.get("scope") === "all";
-
-  const getStatusLabel = (status: LetterStatus) => {
-    if (status === "UPA_REVIEW") return "Menunggu Penomoran";
-    if (status === "DONE") return "Selesai";
-    if (status === "COMPLETED" || status === "PENDING") return "Menunggu Verifikasi";
-    if (status === "IN_PROGRESS") return "Dalam Proses";
-    return "Ditolak";
-  };
-
-  const getTargetLabel = (status: LetterStatus) => {
-    if (status === "UPA_REVIEW" || status === "DONE") return "UPA";
-    if (status === "COMPLETED") return "Manajer TU";
-    if (status === "IN_PROGRESS") return "Pemohon";
-    if (status === "PENDING") return "Supervisor Akademik";
-    return "Manajer TU";
-  };
+  const [searchText, setSearchText] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const tableRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const loadLetters = async () => {
+    const load = async () => {
       try {
-        const search = [
-          filters.applicantName,
-          filters.departemen,
-          filters.senderOrg,
-          filters.classification,
-          filters.letterNature,
-        ]
-          .map((value) => value.trim())
-          .filter(Boolean)
-          .join(" ");
-        const query = new URLSearchParams();
-        query.set("scope", "all");
-        query.set("page", String(page));
-        query.set("take", String(PAGE_SIZE));
-        if (!isAllSurat) {
-          query.set("status", "UPA_REVIEW");
-        }
-        if (search) {
-          query.set("search", search);
-        }
-        if (filters.startDate) {
-          query.set("startDate", filters.startDate);
-        }
-        if (filters.endDate) {
-          query.set("endDate", filters.endDate);
-        }
-        const response = await fetch(`${API_BASE}/letters?${query.toString()}`, {
-          credentials: "include",
-        });
-        if (!response.ok) {
-          setRows([]);
-          setTotal(0);
-          return;
-        }
-        const data = (await response.json()) as { items: LetterApi[]; total: number } | LetterApi[];
-        const items = Array.isArray(data) ? data : data.items;
-        const totalRows = Array.isArray(data) ? data.length : data.total;
-        const mapped = items.map((item) => ({
+        const query = new URLSearchParams({ scope: "all", status: "UPA_REVIEW" });
+        const res = await fetch(`${API_BASE}/letters?${query}`, { credentials: "include" });
+        if (!res.ok) { setLetters([]); return; }
+        const data = (await res.json()) as { items: LetterApi[] } | LetterApi[];
+        const items: LetterApi[] = Array.isArray(data) ? data : data.items;
+        setLetters(items.map((item) => ({
           id: item.id,
-          sumber: mapSumber(item.values?.sumber),
-          pengirim: item.createdBy?.name ?? "-",
+          keperluan: item.values?.keperluan ?? "-",
+          prodi: item.values?.programStudi ?? "-",
+          pemohon: item.createdBy?.name ?? "-",
           perihal: item.letterType?.name ?? "-",
-          tanggal: new Date(item.createdAt).toLocaleDateString("id-ID", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-          }),
-          tujuan: getTargetLabel(item.status),
+          tanggal: new Date(item.createdAt).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }),
+          tujuan: tujuanLabel[item.status],
           status: item.status,
-          statusLabel: getStatusLabel(item.status),
           createdAt: item.createdAt,
-        }));
-        setRows(mapped);
-        setTotal(totalRows);
+        })));
       } finally {
         setIsLoading(false);
       }
     };
+    load();
+  }, []);
 
-    loadLetters();
-  }, [filters, isAllSurat, page]);
+  const filtered = useMemo(() => {
+    return letters.filter((l) => {
+      if (searchText.trim()) {
+        const q = searchText.trim().toLowerCase();
+        if (!`${l.keperluan} ${l.perihal} ${l.pemohon} ${l.prodi}`.toLowerCase().includes(q)) return false;
+      }
+      if (dateFrom && l.createdAt.slice(0, 10) < dateFrom) return false;
+      if (dateTo && l.createdAt.slice(0, 10) > dateTo) return false;
+      return true;
+    });
+  }, [letters, searchText, dateFrom, dateTo]);
 
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const paged = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  const totalLabel = useMemo(() => {
-    if (isLoading) return "Loading...";
-    if (total === 0) return "Showing 0–0 of 0";
-    const start = (page - 1) * PAGE_SIZE + 1;
-    const end = Math.min(page * PAGE_SIZE, total);
-    return `Showing ${start}–${end} of ${total}`;
-  }, [isLoading, page, total]);
+  useEffect(() => { setCurrentPage(1); }, [searchText, dateFrom, dateTo]);
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const pageList = Array.from({ length: totalPages }, (_, index) => index + 1);
-
-  const handleViewDetail = (id: string) => {
-    router.push(`/UPA/identitas-pemohon?letterId=${id}`);
-  };
+  const hasFilter = !!searchText || !!dateFrom || !!dateTo;
 
   return (
     <div className="space-y-6">
-      {/* ===== HEADER ===== */}
-      <div>
-        <div className="flex items-center text-sm text-gray-500 mb-2">
-          <Link href="/UPA/dashboard" className="hover:text-blue-600">
-            Dashboard
-          </Link>
-          <span className="mx-2">/</span>
-          <span className="text-gray-700 font-medium">Surat Masuk UPA</span>
-        </div>
-
-        <div className="flex justify-between items-start">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-gray-800 mb-2">
-              Surat Masuk UPA
-            </h1>
-            <p className="text-gray-600">
-              Kelola surat yang memerlukan penomoran dan stempel resmi
-            </p>
+      {/* Header */}
+      <div className="flex justify-between items-start">
+        <div>
+          <div className="text-sm text-slate-500 mb-1">
+            <Link href="/UPA/dashboard" className="hover:text-blue-600">Dashboard</Link>
+            {" / "}Surat Masuk
           </div>
-          <Link
-            href="/UPA/dashboard"
-            className="flex items-center gap-2 px-4 py-2 text-sm border rounded-lg hover:bg-gray-50"
-          >
-            ← Kembali ke Dashboard
-          </Link>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Surat Masuk UPA</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">Kelola surat yang memerlukan penomoran dan penerbitan resmi.</p>
         </div>
+        <Link
+          href="/UPA/dashboard"
+          className="flex items-center gap-2 px-4 py-2 border rounded-lg hover:bg-gray-50 text-sm"
+        >
+          ← Dashboard
+        </Link>
       </div>
 
-      {/* ===== FILTER CARD ===== */}
-      <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-[1.1fr_1.1fr_0.9fr]">
-        <FilterCard title="Informasi Pemohon">
-          <Input
-            placeholder="Masukkan nama pemohon"
-            className="h-9 text-sm"
-            value={filters.applicantName}
-            onChange={(event) =>
-              setFilters((prev) => ({ ...prev, applicantName: event.target.value }))
-            }
-          />
-          <Input
-            placeholder="Pilih departemen"
-            className="h-9 text-sm"
-            value={filters.departemen}
-            onChange={(event) =>
-              setFilters((prev) => ({ ...prev, departemen: event.target.value }))
-            }
-          />
-          <Input
-            placeholder="Nama instansi pengirim"
-            className="h-9 text-sm"
-            value={filters.senderOrg}
-            onChange={(event) =>
-              setFilters((prev) => ({ ...prev, senderOrg: event.target.value }))
-            }
-          />
-          <div className="flex items-center gap-2 pt-2">
-            <Button
-              variant="outline"
-              className="border-slate-300 text-slate-700 hover:bg-slate-50"
-              onClick={() => {
-                setFilters({
-                  applicantName: "",
-                  departemen: "",
-                  senderOrg: "",
-                  classification: "",
-                  letterNature: "",
-                  startDate: "",
-                  endDate: "",
-                });
-                setPage(1);
-              }}
+      {/* Table Card */}
+      <div ref={tableRef}>
+        <Card className="border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700/60 dark:bg-slate-900/70">
+          {/* Search + Filter */}
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Daftar Surat Masuk</h2>
+            <div className="flex h-9 w-full max-w-xs items-center gap-2 rounded-md border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-900">
+              <Search className="h-4 w-4 text-slate-400" />
+              <Input
+                placeholder="Cari surat..."
+                className="h-8 border-0 p-0 text-sm focus-visible:ring-0 dark:bg-transparent dark:text-slate-100 dark:placeholder:text-slate-400"
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Dari Tanggal</label>
+              <Input
+                type="date"
+                className="w-full dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                value={dateFrom}
+                max={dateTo || new Date().toISOString().slice(0, 10)}
+                onChange={(e) => { setDateFrom(e.target.value); if (dateTo && e.target.value > dateTo) setDateTo(""); }}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Hingga Tanggal</label>
+              <Input
+                type="date"
+                className="w-full dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                value={dateTo}
+                min={dateFrom || undefined}
+                max={new Date().toISOString().slice(0, 10)}
+                onChange={(e) => setDateTo(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="mt-2 flex justify-end">
+            <button
+              type="button"
+              className="text-xs font-semibold text-[#0A77C8] hover:underline disabled:opacity-40 disabled:cursor-not-allowed"
+              disabled={!hasFilter}
+              onClick={() => { setSearchText(""); setDateFrom(""); setDateTo(""); }}
             >
-              Reset
-            </Button>
-            <Button className="bg-[#0A77C8] hover:bg-[#085ea0]" onClick={() => setPage(1)}>
-              Cari
-            </Button>
+              Reset Filter
+            </button>
           </div>
-        </FilterCard>
 
-        <FilterCard title="Informasi Surat">
-          <Input
-            placeholder="Pilih klasifikasi"
-            className="h-9 text-sm"
-            value={filters.classification}
-            onChange={(event) =>
-              setFilters((prev) => ({ ...prev, classification: event.target.value }))
-            }
-          />
-          <Input
-            placeholder="Sifat Surat"
-            className="h-9 text-sm"
-            value={filters.letterNature}
-            onChange={(event) =>
-              setFilters((prev) => ({ ...prev, letterNature: event.target.value }))
-            }
-          />
-        </FilterCard>
+          <Separator className="my-4 dark:bg-slate-700" />
 
-        <FilterCard title="Periode Waktu">
-          <div className="grid grid-cols-2 gap-2">
-            <Input
-              type="date"
-              className="h-9 text-sm"
-              value={filters.startDate}
-              onChange={(event) =>
-                setFilters((prev) => ({ ...prev, startDate: event.target.value }))
-              }
-            />
-            <Input
-              type="date"
-              className="h-9 text-sm"
-              value={filters.endDate}
-              onChange={(event) =>
-                setFilters((prev) => ({ ...prev, endDate: event.target.value }))
-              }
-            />
+          {/* Table Header */}
+          <div className="grid grid-cols-[1.2fr_1fr_1.4fr_1.2fr_1fr_1fr_1fr_0.5fr] items-center gap-3 border-b border-slate-200 pb-3 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300">
+            <span>Keperluan Surat</span>
+            <span>Program Studi</span>
+            <span>Pengirim/Pemohon</span>
+            <span>Perihal</span>
+            <span>Tanggal Diterima</span>
+            <span>Tujuan Saat Ini</span>
+            <span className="text-right">Status</span>
+            <span className="text-right">Aksi</span>
           </div>
-        </FilterCard>
-      </div>
 
-      {/* ===== TABLE ===== */}
-      <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50">
-              <tr>
-                <Th>ID/Agenda</Th>
-                <Th>Pengirim</Th>
-                <Th>Perihal</Th>
-                <Th>Tanggal</Th>
-                <Th>Tujuan Saat Ini</Th>
-                <Th>Status</Th>
-                <Th>Aksi</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} className="border-t hover:bg-gray-50">
-                  <Td>
-                    <div className="font-medium">{row.id}</div>
-                    <div className="text-xs text-gray-500">{row.sumber}</div>
-                  </Td>
-                  <Td>
-                    <div className="flex items-center gap-2">
-                      <User className="w-4 h-4 text-gray-400" />
-                      {row.pengirim}
-                    </div>
-                  </Td>
-                  <Td>
-                    <div className="max-w-xs truncate">{row.perihal}</div>
-                  </Td>
-                  <Td>
-                    <div className="flex items-center gap-2">
-                      <Calendar className="w-4 h-4 text-gray-400" />
-                      {row.tanggal}
-                    </div>
-                  </Td>
-                  <Td>{row.tujuan}</Td>
-                  <Td>
-                    <StatusBadge status={row.status} />
-                  </Td>
-                  <Td>
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => handleViewDetail(row.id)}
-                        className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition"
-                        title="Lihat Detail"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </Td>
-                </tr>
+          {/* Table Rows */}
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {isLoading ? (
+              <div className="py-6 text-sm text-slate-500 dark:text-slate-400">Memuat surat...</div>
+            ) : paged.length === 0 ? (
+              <div className="py-6 text-sm text-slate-500 dark:text-slate-400">
+                {hasFilter ? "Tidak ada surat yang sesuai filter." : "Belum ada surat."}
+              </div>
+            ) : (
+              paged.map((row) => (
+                <div
+                  key={row.id}
+                  className="grid grid-cols-[1.2fr_1fr_1.4fr_1.2fr_1fr_1fr_1fr_0.5fr] items-center gap-3 py-3 text-sm text-slate-800 dark:text-slate-100"
+                >
+                  <span className="font-semibold truncate">{row.keperluan}</span>
+                  <span className="truncate text-slate-600 dark:text-slate-300">{row.prodi}</span>
+                  <span className="truncate text-slate-700 dark:text-slate-100">{row.pemohon}</span>
+                  <span className="truncate">{row.perihal}</span>
+                  <span className="truncate text-slate-600 dark:text-slate-300">{row.tanggal}</span>
+                  <span className="truncate text-slate-700 dark:text-slate-100">{row.tujuan}</span>
+                  <span className={`text-right text-xs font-semibold ${statusBadge[row.status]}`}>{statusLabel[row.status]}</span>
+                  <div className="flex justify-end">
+                    <Button variant="ghost" size="icon" className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white" asChild>
+                      <Link href={`/UPA/identitas-pemohon?letterId=${row.id}`}>
+                        <Eye className="h-4 w-4" />
+                      </Link>
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Pagination */}
+          <div className="mt-4 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+            <span>Showing {filtered.length} of {letters.length}</span>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" className="h-7 px-2 text-xs dark:border-slate-700 dark:text-slate-200" disabled={currentPage === 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>{"<"}</Button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                <Button key={p} variant="outline" className={`h-7 px-3 text-xs dark:border-slate-700 dark:text-slate-200 ${p === currentPage ? "bg-slate-100 text-slate-900 dark:bg-slate-700" : ""}`} onClick={() => setCurrentPage(p)}>{p}</Button>
               ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* ===== PAGINATION ===== */}
-        <div className="flex justify-between items-center p-4 text-sm text-gray-500 border-t">
-          <span>{totalLabel}</span>
-          <div className="flex gap-1">
-            <PageButton onClick={() => setPage((prev) => Math.max(1, prev - 1))} disabled={page === 1}>
-              {"<"}
-            </PageButton>
-            {pageList.map((pageNumber) => (
-              <PageButton
-                key={pageNumber}
-                active={pageNumber === page}
-                onClick={() => setPage(pageNumber)}
-              >
-                {pageNumber}
-              </PageButton>
-            ))}
-            <PageButton onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))} disabled={page === totalPages}>
-              {">"}
-            </PageButton>
+              <Button variant="outline" className="h-7 px-2 text-xs dark:border-slate-700 dark:text-slate-200" disabled={currentPage === totalPages} onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}>{">"}</Button>
+            </div>
           </div>
-        </div>
+        </Card>
       </div>
     </div>
   );
-}
-
-/* ===== COMPONENTS ===== */
-
-function FilterCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <Card className="border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="rounded-md bg-[#0A77C8] px-3 py-2 text-sm font-semibold text-white">{title}</div>
-      <div className="mt-2 space-y-2">{children}</div>
-    </Card>
-  );
-}
-
-function Th({ children }: { children: React.ReactNode }) {
-  return <th className="px-4 py-3 text-left text-xs font-medium text-gray-600">{children}</th>;
-}
-
-function Td({ children }: { children: React.ReactNode }) {
-  return <td className="px-4 py-3">{children}</td>;
-}
-
-function StatusBadge({ status }: { status: LetterStatus }) {
-  const statusMap: Record<LetterStatus, { bg: string; text: string; label: string }> = {
-    UPA_REVIEW: { bg: "bg-orange-100", text: "text-orange-700", label: "Menunggu Penomoran" },
-    DONE: { bg: "bg-green-100", text: "text-green-700", label: "Selesai" },
-    COMPLETED: { bg: "bg-blue-100", text: "text-blue-700", label: "Menunggu Verifikasi" },
-    PENDING: { bg: "bg-blue-100", text: "text-blue-700", label: "Menunggu Verifikasi" },
-    IN_PROGRESS: { bg: "bg-yellow-100", text: "text-yellow-700", label: "Dalam Proses" },
-    REJECTED: { bg: "bg-red-100", text: "text-red-700", label: "Ditolak" },
-    MANAGER_REJECTED: { bg: "bg-red-100", text: "text-red-700", label: "Ditolak" },
-  };
-
-  const style = statusMap[status];
-
-  return (
-    <span className={`px-3 py-1 rounded-full text-xs font-medium ${style.bg} ${style.text}`}>
-      {style.label}
-    </span>
-  );
-}
-
-function PageButton({
-  children,
-  active,
-  disabled,
-  onClick,
-}: {
-  children: React.ReactNode;
-  active?: boolean;
-  disabled?: boolean;
-  onClick?: () => void;
-}) {
-  return (
-    <button
-      className={`w-8 h-8 flex items-center justify-center border rounded ${
-        active ? "bg-blue-600 text-white border-blue-600" : "hover:bg-gray-100"
-      } ${disabled ? "opacity-50 cursor-not-allowed hover:bg-transparent" : ""}`}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  );
-}
-
-function mapSumber(value?: string) {
-  if (!value) return "Internal";
-  const normalized = value.trim().toLowerCase();
-  if (!normalized) return "Internal";
-  if (normalized.includes("eksternal") || normalized.includes("external") || normalized.includes("luar")) {
-    return "Eksternal";
-  }
-  return "Internal";
 }

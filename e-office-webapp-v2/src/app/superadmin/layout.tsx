@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { Menu } from "lucide-react";
+import { Menu, X, LogOut } from "lucide-react";
 import Sidebar from "@/components/superadmin/Sidebar";
 import { UiControls } from "@/components/common/UiControls";
+import { useUiPreferences } from "@/components/common/useUiPreferences";
 
 export default function SuperadminLayout({
   children,
@@ -14,8 +15,11 @@ export default function SuperadminLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [profile, setProfile] = useState<{ name?: string; email?: string } | null>(null);
+  const [showProfile, setShowProfile] = useState(false);
+  const [profile, setProfile] = useState<{ name?: string; email?: string; pegawai?: { nip?: string }; mahasiswa?: { nim?: string }; userRole?: { role?: { name?: string } }[] } | null>(null);
+  const { t } = useUiPreferences();
   const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
   const noSidebarPages = ["/login", "/register", "/forgot-password"];
   const showSidebar = !noSidebarPages.includes(pathname || "");
@@ -33,7 +37,7 @@ export default function SuperadminLayout({
       try {
         const response = await fetch(`${API_BASE}/profile`, { credentials: "include" });
         if (!response.ok) return;
-        const data = (await response.json()) as { name?: string; email?: string };
+        const data = (await response.json()) as { name?: string; email?: string; pegawai?: { nip?: string }; mahasiswa?: { nim?: string }; userRole?: { role?: { name?: string } }[] };
         setProfile(data);
       } catch (error) {
         console.warn("Failed to load profile", error);
@@ -68,13 +72,19 @@ export default function SuperadminLayout({
               </Link>
             </div>
             <div className="flex items-center gap-3">
-              <div className="hidden text-right text-xs text-white/90 md:block">
-                <div className="font-semibold">{displayName}</div>
-                <div className="text-[11px] text-white/70">{displayEmail}</div>
-              </div>
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-xs font-semibold">
-                {initials}
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowProfile(true)}
+                className="flex items-center gap-3 rounded-lg px-2 py-1 hover:bg-white/10 transition"
+              >
+                <div className="hidden text-right text-xs text-white/90 md:block">
+                  <div className="font-semibold">{displayName}</div>
+                  <div className="text-[11px] text-white/70">{displayEmail}</div>
+                </div>
+                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-xs font-semibold">
+                  {initials}
+                </div>
+              </button>
               <UiControls />
             </div>
           </header>
@@ -97,6 +107,63 @@ export default function SuperadminLayout({
         </>
       ) : (
         <main className="min-h-screen">{children}</main>
+      )}
+
+      {showProfile && (
+        <div
+          className="fixed inset-0 flex items-center justify-center bg-black/40 px-4"
+          style={{ zIndex: 9999 }}
+          onClick={() => setShowProfile(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-semibold text-slate-900">{t("profileTitle")}</h2>
+              <button type="button" onClick={() => setShowProfile(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="flex flex-col items-center gap-4">
+              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-2xl font-semibold">
+                {initials}
+              </div>
+              <div className="w-full space-y-3 text-sm">
+                <div className="flex items-center gap-3">
+                  <span className="w-24 text-slate-500">{t("name")}</span>
+                  <span className="text-slate-800">{displayName}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="w-24 text-slate-500">{t("email")}</span>
+                  <span className="text-slate-800">{displayEmail}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="w-24 text-slate-500">{t("employeeId")}</span>
+                  <span className="text-slate-800">{profile?.pegawai?.nip ?? profile?.mahasiswa?.nim ?? "-"}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="w-24 text-slate-500">{t("role")}</span>
+                  <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
+                    {profile?.userRole?.[0]?.role?.name?.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) || "Superadmin"}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
+                onClick={() => {
+                  setShowProfile(false);
+                  const confirmed = window.confirm(t("logoutConfirm"));
+                  if (confirmed) router.push("/");
+                }}
+              >
+                <LogOut className="h-4 w-4" />
+                {t("logout")}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

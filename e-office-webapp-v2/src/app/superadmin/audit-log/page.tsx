@@ -11,7 +11,6 @@ import {
   Edit,
   FileText,
   User,
-  Globe,
   Clock,
   RefreshCw,
   Download,
@@ -27,7 +26,6 @@ type AuditLogApi = {
   note: string;
   actorName: string;
   actorRole: string;
-  ipAddress: string;
   letterType: string;
   createdAt: string;
 };
@@ -37,7 +35,6 @@ export default function AuditLogPage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [searchNama, setSearchNama] = useState("");
-  const [ipAddress, setIpAddress] = useState("");
   const [page, setPage] = useState(1);
   const [logs, setLogs] = useState<AuditLogApi[]>([]);
   const [total, setTotal] = useState(0);
@@ -60,7 +57,6 @@ export default function AuditLogPage() {
       if (searchNama.trim()) params.set("search", searchNama.trim());
       if (startDate) params.set("startDate", startDate);
       if (endDate) params.set("endDate", endDate);
-      if (ipAddress.trim()) params.set("ip", ipAddress.trim());
       if (statusFilter.length) params.set("status", statusFilter.join(","));
       const response = await fetch(`${API_BASE}/superadmin/audit-log?${params.toString()}`, {
         credentials: "include",
@@ -82,7 +78,7 @@ export default function AuditLogPage() {
 
   useEffect(() => {
     loadLogs();
-  }, [page, searchNama, startDate, endDate, ipAddress, statusFilter]);
+  }, [page, searchNama, startDate, endDate, statusFilter]);
 
   const getAktivitasIcon = (status: string) => {
     if (status === "REJECTED" || status === "MANAGER_REJECTED") {
@@ -222,19 +218,6 @@ export default function AuditLogPage() {
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-gray-500">IP Address</label>
-            <div className="relative">
-              <Globe className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-              <input
-                type="text"
-                placeholder="xxx.xxx.xxx.xxx"
-                value={ipAddress}
-                onChange={(e) => setIpAddress(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg bg-white text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              />
-            </div>
-          </div>
         </div>
 
         <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
@@ -245,7 +228,6 @@ export default function AuditLogPage() {
               setStartDate("");
               setEndDate("");
               setSearchNama("");
-              setIpAddress("");
               setPage(1);
             }}
           >
@@ -270,19 +252,18 @@ export default function AuditLogPage() {
                 <th className="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Aktivitas</th>
                 <th className="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Perubahan</th>
                 <th className="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Diganti Oleh</th>
-                <th className="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">IP Address</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-6 text-sm text-gray-500">
+                  <td colSpan={4} className="px-5 py-6 text-sm text-gray-500">
                     Memuat aktivitas...
                   </td>
                 </tr>
               ) : logs.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-6 text-sm text-gray-500">
+                  <td colSpan={4} className="px-5 py-6 text-sm text-gray-500">
                     Belum ada aktivitas.
                   </td>
                 </tr>
@@ -326,12 +307,6 @@ export default function AuditLogPage() {
                           </span>
                         </div>
                         <span className="text-gray-700">{log.actorName}</span>
-                      </div>
-                    </td>
-                    <td className="px-5 py-4 text-sm">
-                      <div className="flex items-center gap-1.5">
-                        <Globe className="w-3.5 h-3.5 text-gray-400" />
-                        <span className="font-mono text-xs text-gray-700">{log.ipAddress}</span>
                       </div>
                     </td>
                   </tr>
