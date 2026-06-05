@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { Menu, X, LogOut } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import Sidebar from "@/components/superadmin/Sidebar";
 import { UiControls } from "@/components/common/UiControls";
 import { useUiPreferences } from "@/components/common/useUiPreferences";
@@ -18,13 +18,25 @@ export default function SuperadminLayout({
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showProfile, setShowProfile] = useState(false);
-  const [profile, setProfile] = useState<{ name?: string; email?: string; pegawai?: { nip?: string }; mahasiswa?: { nim?: string }; userRole?: { role?: { name?: string } }[] } | null>(null);
-  const { t } = useUiPreferences();
+  const [profile, setProfile] = useState<{ name?: string; email?: string; pegawai?: { nip?: string; programStudi?: { name?: string } }; mahasiswa?: { nim?: string; programStudi?: { name?: string } }; userRole?: { role?: { name?: string } }[] } | null>(null);
+  const { lang, t } = useUiPreferences();
+  const roleLabels: Record<string, { id: string; en: string }> = {
+    mahasiswa: { id: "Mahasiswa", en: "Student" },
+    supervisor_akademik: { id: "Supervisor Akademik", en: "Academic Supervisor" },
+    manager_tu: { id: "Manajer TU", en: "TU Manager" },
+    upa: { id: "UPA", en: "UPA" },
+    superadmin: { id: "Superadmin", en: "Superadmin" },
+  };
   const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
   const noSidebarPages = ["/login", "/register", "/forgot-password"];
   const showSidebar = !noSidebarPages.includes(pathname || "");
   const displayName = profile?.name ?? "Superadmin";
   const displayEmail = profile?.email ?? "admin@fsm.undip.ac.id";
+  const displayIdValue = profile?.pegawai?.nip ?? profile?.mahasiswa?.nim ?? "-";
+  const displayIdLabel = profile?.pegawai?.nip ? t("employeeId") : t("studentId");
+  const displayProdi = profile?.pegawai?.programStudi?.name ?? profile?.mahasiswa?.programStudi?.name ?? "-";
+  const roleName = profile?.userRole?.[0]?.role?.name ?? "";
+  const roleLabel = roleLabels[roleName]?.[lang as "id" | "en"] ?? "Superadmin";
   const initials = useMemo(() => {
     const parts = displayName.split(" ").filter(Boolean);
     const first = parts[0]?.[0] ?? "S";
@@ -115,52 +127,48 @@ export default function SuperadminLayout({
           style={{ zIndex: 9999 }}
           onClick={() => setShowProfile(false)}
         >
-          <div
-            className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-slate-900">{t("profileTitle")}</h2>
-              <button type="button" onClick={() => setShowProfile(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="h-5 w-5" />
+          <div className="w-full max-w-4xl rounded-2xl bg-[#F1F1F1] p-8 shadow-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-2xl font-bold text-slate-900">{t("profileTitle")}</h2>
+              <button type="button" className="rounded-full p-1 text-slate-500 hover:bg-slate-100" onClick={() => setShowProfile(false)}>
+                <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex flex-col items-center gap-4">
-              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-2xl font-semibold">
-                {initials}
+            <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-8">
+              <div className="grid grid-cols-1 gap-8 md:grid-cols-[220px_1px_1fr]">
+                <div className="flex items-center justify-center">
+                  <div className="flex h-36 w-36 items-center justify-center rounded-full bg-[#0A77C8] text-white">
+                    <span className="text-3xl font-bold">{initials}</span>
+                  </div>
+                </div>
+                <div className="hidden h-full w-px bg-slate-300 md:block" />
+                <div className="space-y-4">
+                  <div className="text-lg font-semibold text-slate-900">{displayName}</div>
+                  <div className="grid grid-cols-[120px_1fr] gap-y-3 text-sm text-slate-700">
+                    <span className="text-slate-500">{t("name")}</span>
+                    <span className="font-medium">{displayName}</span>
+                    <span className="text-slate-500">{displayIdLabel}</span>
+                    <span className="font-medium">{displayIdValue}</span>
+                    <span className="text-slate-500">{t("program")}</span>
+                    <span className="font-medium">{displayProdi}</span>
+                    <span className="text-slate-500">{t("email")}</span>
+                    <span className="font-medium">{displayEmail}</span>
+                    <span className="text-slate-500">{t("role")}</span>
+                    <span>
+                      <span className="inline-flex rounded-full bg-blue-600 px-4 py-1 text-xs font-semibold text-white">
+                        {roleLabel}
+                      </span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="mt-4 self-end rounded-md border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-100"
+                    onClick={() => { setShowProfile(false); router.push("/"); }}
+                  >
+                    {t("logout")}
+                  </button>
+                </div>
               </div>
-              <div className="w-full space-y-3 text-sm">
-                <div className="flex items-center gap-3">
-                  <span className="w-24 text-slate-500">{t("name")}</span>
-                  <span className="text-slate-800">{displayName}</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="w-24 text-slate-500">{t("email")}</span>
-                  <span className="text-slate-800">{displayEmail}</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="w-24 text-slate-500">{t("employeeId")}</span>
-                  <span className="text-slate-800">{profile?.pegawai?.nip ?? profile?.mahasiswa?.nim ?? "-"}</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="w-24 text-slate-500">{t("role")}</span>
-                  <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
-                    {profile?.userRole?.[0]?.role?.name?.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) || "Superadmin"}
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
-                onClick={() => {
-                  setShowProfile(false);
-                  const confirmed = window.confirm(t("logoutConfirm"));
-                  if (confirmed) router.push("/");
-                }}
-              >
-                <LogOut className="h-4 w-4" />
-                {t("logout")}
-              </button>
             </div>
           </div>
         </div>

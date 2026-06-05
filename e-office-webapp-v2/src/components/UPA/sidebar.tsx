@@ -11,20 +11,23 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 type ProfileData = {
   name?: string;
   email?: string;
-  pegawai?: { nip?: string };
-  mahasiswa?: { nim?: string };
+  pegawai?: { nip?: string; programStudi?: { name?: string } };
+  mahasiswa?: { nim?: string; programStudi?: { name?: string } };
   userRole?: { role?: { name?: string } }[];
 };
 
-function formatRole(role?: string) {
-  if (!role) return "-";
-  return role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
+const roleLabels: Record<string, { id: string; en: string }> = {
+  mahasiswa: { id: "Mahasiswa", en: "Student" },
+  supervisor_akademik: { id: "Supervisor Akademik", en: "Academic Supervisor" },
+  manager_tu: { id: "Manajer TU", en: "TU Manager" },
+  upa: { id: "UPA", en: "UPA" },
+  superadmin: { id: "Superadmin", en: "Superadmin" },
+};
 
 export function UPASidebar() {
   const router = useRouter();
   const pathname = usePathname();
-  const { t } = useUiPreferences();
+  const { lang, t } = useUiPreferences();
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [showProfile, setShowProfile] = useState(false);
 
@@ -44,9 +47,19 @@ export function UPASidebar() {
 
   const initials = useMemo(() => {
     const name = profile?.name ?? "UPA";
-    const parts = name.trim().split(" ");
-    return parts.slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join("") || "UP";
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return "UP";
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
   }, [profile?.name]);
+
+  const displayName = profile?.name ?? "UPA";
+  const displayEmail = profile?.email ?? "-";
+  const displayIdValue = profile?.pegawai?.nip ?? profile?.mahasiswa?.nim ?? "-";
+  const displayIdLabel = profile?.pegawai?.nip ? t("employeeId") : t("studentId");
+  const displayProdi = profile?.pegawai?.programStudi?.name ?? profile?.mahasiswa?.programStudi?.name ?? "-";
+  const roleName = profile?.userRole?.[0]?.role?.name ?? "";
+  const roleLabel = roleLabels[roleName]?.[lang as "id" | "en"] ?? "UPA";
 
   return (
     <>
@@ -74,12 +87,12 @@ export function UPASidebar() {
             className="flex w-full items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50 text-left"
             onClick={() => setShowProfile(true)}
           >
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-xs font-medium shrink-0">
+            <div className="w-8 h-8 rounded-full bg-[#0A77C8] flex items-center justify-center text-white text-xs font-medium shrink-0">
               {initials}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-gray-700 truncate">{profile?.name ?? "UPA"}</p>
-              <p className="text-xs text-gray-500 truncate">{profile?.email ?? "upa@ak007.test"}</p>
+              <p className="text-sm font-medium text-gray-700 truncate">{displayName}</p>
+              <p className="text-xs text-gray-500 truncate">{displayEmail}</p>
             </div>
             <User className="h-4 w-4 text-slate-400 shrink-0" />
           </button>
@@ -98,27 +111,51 @@ export function UPASidebar() {
       </aside>
 
       {showProfile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={() => setShowProfile(false)}>
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-slate-900">{t("profileTitle")}</h2>
-              <button type="button" onClick={() => setShowProfile(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="h-5 w-5" />
+        <div
+          className="fixed inset-0 flex items-center justify-center bg-black/40 px-4"
+          style={{ zIndex: 9999 }}
+          onClick={() => setShowProfile(false)}
+        >
+          <div className="w-full max-w-4xl rounded-2xl bg-[#F1F1F1] p-8 shadow-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-2xl font-bold text-slate-900">{t("profileTitle")}</h2>
+              <button type="button" className="rounded-full p-1 text-slate-500 hover:bg-slate-100" onClick={() => setShowProfile(false)}>
+                <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex flex-col items-center gap-4">
-              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-2xl font-semibold">
-                {initials}
-              </div>
-              <div className="w-full space-y-3 text-sm">
-                <ProfileRow label={t("name")} value={profile?.name ?? "-"} />
-                <ProfileRow label={t("email")} value={profile?.email ?? "-"} />
-                <ProfileRow label={t("employeeId")} value={profile?.pegawai?.nip ?? profile?.mahasiswa?.nim ?? "-"} />
-                <div className="flex items-center gap-3">
-                  <span className="w-24 text-slate-500">{t("role")}</span>
-                  <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
-                    {formatRole(profile?.userRole?.[0]?.role?.name) || "UPA"}
-                  </span>
+            <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-8">
+              <div className="grid grid-cols-1 gap-8 md:grid-cols-[220px_1px_1fr]">
+                <div className="flex items-center justify-center">
+                  <div className="flex h-36 w-36 items-center justify-center rounded-full bg-[#0A77C8] text-white">
+                    <span className="text-3xl font-bold">{initials}</span>
+                  </div>
+                </div>
+                <div className="hidden h-full w-px bg-slate-300 md:block" />
+                <div className="space-y-4">
+                  <div className="text-lg font-semibold text-slate-900">{displayName}</div>
+                  <div className="grid grid-cols-[120px_1fr] gap-y-3 text-sm text-slate-700">
+                    <span className="text-slate-500">{t("name")}</span>
+                    <span className="font-medium">{displayName}</span>
+                    <span className="text-slate-500">{displayIdLabel}</span>
+                    <span className="font-medium">{displayIdValue}</span>
+                    <span className="text-slate-500">{t("program")}</span>
+                    <span className="font-medium">{displayProdi}</span>
+                    <span className="text-slate-500">{t("email")}</span>
+                    <span className="font-medium">{displayEmail}</span>
+                    <span className="text-slate-500">{t("role")}</span>
+                    <span>
+                      <span className="inline-flex rounded-full bg-blue-600 px-4 py-1 text-xs font-semibold text-white">
+                        {roleLabel}
+                      </span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="mt-4 self-end rounded-md border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-100"
+                    onClick={() => { setShowProfile(false); router.push("/"); }}
+                  >
+                    {t("logout")}
+                  </button>
                 </div>
               </div>
             </div>
@@ -126,14 +163,5 @@ export function UPASidebar() {
         </div>
       )}
     </>
-  );
-}
-
-function ProfileRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center gap-3">
-      <span className="w-24 text-slate-500">{label}</span>
-      <span className="text-slate-800">{value}</span>
-    </div>
   );
 }
